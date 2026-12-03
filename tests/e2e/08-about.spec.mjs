@@ -1,10 +1,10 @@
 import { test, expect, signInAdmin, dialog, toast, E2E } from './fixtures.mjs';
 
-test('version label opens build details; more once signed in; copy details', async ({ page, context }) => {
+test('About opens build details; more once signed in; copy details', async ({ page, context }) => {
   await page.goto('/');
   const label = page.locator('.login [data-build-version]');
   await expect(label).toHaveText('v0.9.0');
-  await label.click();
+  await page.locator('.login [data-about]').click();
   const dlg = dialog(page);
   await expect(dlg.getByRole('heading', { name: 'BrewCRM' })).toBeVisible();
   await expect(dlg.locator('.kv')).toContainText('Versionv0.9.0');
@@ -16,7 +16,7 @@ test('version label opens build details; more once signed in; copy details', asy
   await expect(dlg).toBeHidden();
 
   await signInAdmin(page);
-  await page.locator('#topbar [data-build-version]').click();
+  await page.locator('#topbar [data-about]').click();
   const kv = dlg.locator('.kv');
   await expect(kv).toContainText('EditionWeb (Docker / server)');
   await expect(kv).toContainText(/PocketBasev\d+\.\d+\.\d+/);
@@ -39,7 +39,7 @@ test('about dialog: dev build, server info unavailable, copy blocked', async ({ 
   await signInAdmin(page);
   const label = page.locator('#topbar [data-build-version]');
   await expect(label).toHaveText('dev');
-  await label.click();
+  await page.locator('#topbar [data-about]').click();
   const dlg = dialog(page);
   await expect(dlg.locator('.kv')).toContainText('Versiondev (local build)');
   await expect(dlg.locator('.kv')).not.toContainText('Commit');

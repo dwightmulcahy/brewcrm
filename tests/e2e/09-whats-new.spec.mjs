@@ -5,7 +5,7 @@ const NOTES = { current: '0.9.0', repository: 'dwightmulcahy/brewcrm', releases:
     sections: [{ type: 'feat', title: 'Features', items: [{ text: 'follow-up reminders by email (#12)', sha: 'abc1234' }] }] },
   { version: '0.8.0', tag: 'v0.8.0', previous: null, date: '2026-11-01', internal: 0, sections: [] }] };
 
-test("after an upgrade the release notes open once; the header link reopens them", async ({ page }) => {
+test("after an upgrade the release notes open once; the version label reopens them", async ({ page }) => {
   await page.route('**/changelog.json', (r) => r.fulfill({ json: NOTES }));
   await page.addInitScript(() => { if (!sessionStorage.seeded) { localStorage.setItem('brewcrm.seenVersion', '0.8.0'); sessionStorage.seeded = '1'; } });
   await page.goto('/');
@@ -17,7 +17,7 @@ test("after an upgrade the release notes open once; the header link reopens them
   await expect(dlg).toBeHidden();
   await signInAdmin(page);
   await expect(page.locator('#wn-dlg[open]')).toHaveCount(0);
-  await page.locator('#topbar [data-whats-new]').click();
+  await page.locator('#topbar [data-build-version]').click();
   await expect(dlg).toBeVisible();
 });
 
