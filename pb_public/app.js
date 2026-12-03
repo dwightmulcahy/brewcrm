@@ -137,11 +137,13 @@ function showBuildVersion() {
   for (const el of $$("[data-build-version]")) {
     el.textContent = buildLabel(BUILD);
     el.hidden = false;
-    el.title = "About this build";
-    el.setAttribute("aria-label", `Version ${buildLabel(BUILD)}: show build details`);
-    el.onclick = openAbout;
+    el.title = "What's new";
+    el.setAttribute("aria-label", `Version ${buildLabel(BUILD)}: what's new`);
   }
+  for (const el of $$("[data-about]")) el.hidden = false;
 }
+// the version label opens "What's new" (whats-new.js); build details live behind "About"
+document.addEventListener("click", (e) => { if (e.target.closest?.("[data-about]")) openAbout(); });
 
 // About dialog: public version/commit for everyone; build + server details once signed in
 async function openAbout() {
@@ -182,7 +184,7 @@ fetch("version.json", { cache: "no-store" })
 function renderLogin() {
   app.innerHTML = `
     <form class="login form" id="loginForm">
-      <h1>BrewCRM <button type="button" class="build-version" data-build-version hidden></button></h1>
+      <h1>BrewCRM <button type="button" class="build-version" data-build-version data-whats-new hidden></button> <button type="button" class="whats-new-link" data-about hidden>About</button></h1>
       <p class="muted">Sign in with the account your admin created.</p>
       <label>Email<input name="email" type="email" autocomplete="username" required></label>
       <label>Password<input name="password" type="password" autocomplete="current-password" required></label>

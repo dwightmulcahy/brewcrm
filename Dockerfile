@@ -33,8 +33,10 @@ FROM node:26.13.1-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa
 ENV PORT=8080 TZ=UTC
 WORKDIR /app
 # Runtime is the static PocketBase binary; drop Node and package managers entirely.
+# Pull Alpine security fixes released after the pinned digest (Trivy gate).
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx \
       /usr/local/bin/corepack /usr/local/include/node /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+ && apk upgrade --no-cache \
  && apk add --no-cache ca-certificates tzdata \
  && mkdir -p /data && chown node:node /data
 # Files owned by root, process runs as non-root: app cannot modify itself
