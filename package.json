@@ -10,6 +10,7 @@
   "scripts": {
     "build:web": "node scripts/build.mjs web",
     "build:offline": "node scripts/build.mjs offline",
+    "test:backup": "node --test tests/integration/backup-restore.test.mjs",
     "test:smoke": "playwright test",
     "test:unit": "c8 node --test 'tests/unit/*.test.mjs'",
     "test:e2e": "node -e \"require('fs').rmSync('coverage/e2e-tmp',{recursive:true,force:true})\" && playwright test -c playwright.e2e.config.mjs && npm run coverage:e2e",

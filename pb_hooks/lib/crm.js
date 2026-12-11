@@ -113,6 +113,14 @@ function applyEnvSettings(app) {
     set(s.meta, "senderAddress", env("SMTP_SENDER_ADDRESS", env("SMTP_USERNAME", "")));
     set(s.meta, "senderName", env("SMTP_SENDER_NAME", "BrewCRM"));
   }
+  // Leave existing dashboard-managed backups alone unless explicitly configured.
+  const backupCron = env("BACKUP_CRON", "");
+  if (backupCron) {
+    const keep = Number(env("BACKUP_KEEP", "7"));
+    if (!Number.isInteger(keep) || keep < 1 || keep > 365) throw new BadRequestError("BACKUP_KEEP must be an integer from 1 to 365.");
+    set(s.backups, "cron", backupCron);
+    set(s.backups, "cronMaxKeep", keep);
+  }
   // Per client IP. Behind hotpot, set Trusted proxy > X-Real-IP or the whole team shares one IP.
   // (PocketBase's default "*:auth" 2 per 3 s also counts token refreshes on every page load.)
   const rules = [
