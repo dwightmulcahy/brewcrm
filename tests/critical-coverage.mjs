@@ -1,7 +1,7 @@
 // Run after c8. Keep each provider visible even when the aggregate is green.
 import { readFileSync } from 'node:fs';
 const report = readFileSync('coverage/unit/lcov.info', 'utf8').split('end_of_record');
-for (const name of ['auth', 'shared', 'gmail', 'places', 'loyverse']) {
+for (const name of ['auth', 'shared', 'gmail', 'places', 'loyverse', 'products']) {
   const section = report.find(s => s.includes('SF:pb_hooks/lib/' + name + '.js\n'));
   if (!section) throw Error('No critical coverage for ' + name);
   const lines = [...section.matchAll(/^DA:\d+,(\d+)/gm)];

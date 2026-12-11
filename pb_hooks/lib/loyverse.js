@@ -143,6 +143,10 @@ function loyverseSync() {
           ? ": " + r.line_items.slice(0, 6).map((li) => `${li.quantity}× ${li.item_name}${li.variant_name ? " (" + li.variant_name + ")" : ""}`).join(", ")
           : ""));
       t.set("amount", amt);
+      t.set("pos_lines", JSON.stringify((r.line_items || []).map(li => ({
+        item: li.item_id, variant: li.variant_id, name: li.item_name,
+        quantity: (refund ? -1 : 1) * Math.abs(Number(li.quantity)), unit: li.price, currency: env("CURRENCY", "CRC"),
+      }))));
       t.set("source", "loyverse");
       t.set("external_id", ext);
       $app.save(t);
