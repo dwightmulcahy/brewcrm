@@ -1,0 +1,125 @@
+const columns = ["name","area","address","phone","contact","email","contact_phone"];
+const norm = s => s.trim().toLowerCase();
+const related = (db,name,id) => db.findRecordsByFilter(name,"account = {:id}","id",0,0,{id});
+
+function parse(text) {
+  if (typeof text !== "string" || text.length > 1000000) throw new BadRequestError("Invalid CSV size");
+  const rows = [];
+  let row = [], value = "", quoted = false, closed = false;
+  text = text.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n") + "\n";
+  for (let i=0; i<text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch !== '"') value += ch;
+      else if (text[i+1] === '"') { value += '"'; i++; }
+      else { quoted = false; closed = true; }
+    } else if (ch === "," || ch === "\n") {
+      row.push(value.trim());
+      value = ""; closed = false;
+      if (ch === "\n") {
+        if (row.some(Boolean)) rows.push(row);
+        row = [];
+      }
+    } else if (ch === '"' && !value && !closed) quoted = true;
+    else if (ch === '"' || closed) throw new BadRequestError("Unexpected CSV quote");
+    else value += ch;
+  }
+  if (quoted || rows.length < 2 || rows.length > 1001) throw new BadRequestError("Expected a header and 1–1000 complete rows");
+  return rows;
+}
+
+function encode(value) {
+  const safe = /^[\s\u0000-\u001f]*[=+@-]|^[\t\r\n]/.test(value) ? "'" + value : value;
+  return '"' + safe.replace(/"/g,'""') + '"';
+}
+
+function exportRows(db,owner) {
+  const out = [columns.join(",")];
+  for (const a of db.findRecordsByFilter("accounts",owner ? "owner = {:owner}" : "id != ''","name,id",0,0,{owner})) {
+    const contacts = related(db,"contacts",a.id);
+    if (!contacts.length) contacts.push(null);
+    for (const c of contacts) {
+      const fields = columns.slice(0,4).map(k=>a.getString(k));
+      for (const key of ["name","email","phone"]) fields.push(c ? c.getString(key) : "");
+      out.push(fields.map(encode).join(","));
+    }
+  }
+  return {csv: out.join("\r\n")};
+}
+
+function transfer(db,auth,body) {
+  const manager = ["manager","administrator"].includes(auth.getString("role"));
+  if (body.action === "export") return exportRows(db,manager ? "" : auth.id);
+  if (!manager) throw new ForbiddenError("Manager required");
+  if (body.action === "merge") {
+    const from = db.findRecordById("accounts",body.from);
+    const into = db.findRecordById("accounts",body.into);
+    if (from.id === into.id) throw new BadRequestError("Choose two accounts");
+    for (const key of ["pos_customer_id","google_place_id"]) {
+      const other = from.getString(key);
+      if (other && into.getString(key) && other !== into.getString(key)) throw new BadRequestError("Conflicting external links");
+      if (other) into.set(key,other);
+    }
+    for (const key of ["area","phone","address","website","owner","next_followup_at"]) {
+      if (!into.getString(key) && from.getString(key)) into.set(key,from.getString(key));
+    }
+    into.set("notes",[into.getString("notes"),from.getString("notes")].filter(Boolean).join("\n"));
+    db.save(into);
+    for (const name of ["contacts","deals","touches","leads","product_events"]) {
+      for (const row of related(db,name,from.id)) {
+        row.set("account",into.id);
+        db.save(row);
+      }
+    }
+    db.delete(from);
+    return {id:into.id};
+  }
+  if (!["preview","import"].includes(body.action)) throw new BadRequestError("Unknown action");
+  const rows = parse(body.csv);
+  const headers = rows.shift().map(norm);
+  if (new Set(headers).size !== headers.length) throw new BadRequestError("Duplicate headers");
+  const indexes = columns.map(key=>headers.indexOf(norm((body.mapping || {})[key] || key)));
+  if (indexes[0] < 0) throw new BadRequestError("Map the name column");
+  const errors = [], preview = [], accounts = new Map(), contacts = new Set();
+  for (const a of db.findRecordsByFilter("accounts","id != ''","id",0,0)) {
+    const key = JSON.stringify([norm(a.getString("name")),norm(a.getString("area"))]);
+    accounts.set(key,accounts.has(key) ? null : a);
+  }
+  for (const c of db.findRecordsByFilter("contacts","id != ''","id",0,0)) {
+    contacts.add(JSON.stringify([c.getString("account"),norm(c.getString("email") || c.getString("name"))]));
+  }
+  rows.forEach((row,i)=>{
+    const [name,area,address,phone,contact,email,contactPhone] = indexes.map(j=>row[j] || "");
+    if (!name || row.length !== headers.length || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) ||
+        ((email || contactPhone) && !contact) || [name,contact,email].some(v=>v.length>200) ||
+        area.length>120 || address.length>400 || phone.length>60 || contactPhone.length>60) {
+      errors.push(i+2);
+      return;
+    }
+    const key = JSON.stringify([norm(name),norm(area)]);
+    let a = accounts.get(key);
+    if (a === null) { errors.push(i+2); return; }
+    const create = !a;
+    if (create) {
+      a = new Record(db.findCollectionByNameOrId("accounts"));
+      for (const [k,v] of Object.entries({name,area,address,phone,owner:auth.id})) a.set(k,v);
+      if (body.action === "import") db.save(a);
+      accounts.set(key,a);
+    }
+    const identity = JSON.stringify([a.id || key,norm(email || contact)]);
+    const add = !!contact && !contacts.has(identity);
+    if (add) {
+      contacts.add(identity);
+      if (body.action === "import") {
+        const c = new Record(db.findCollectionByNameOrId("contacts"));
+        for (const [k,v] of Object.entries({account:a.id,name:contact,email,phone:contactPhone})) c.set(k,v);
+        db.save(c);
+      }
+    }
+    preview.push({name,contact,create,add});
+  });
+  if (errors.length && body.action === "import") throw new BadRequestError("Invalid CSV rows: " + errors.join(", "));
+  return {preview,errors};
+}
+
+module.exports = { transfer };
