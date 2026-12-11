@@ -22,7 +22,7 @@ describe('registration', () => {
     for (const r of reg.routes) {
       assert.strictEqual(r.mw.some((m) => m && m.requireAuth), !open.has(r.path), r.path);
     }
-    assert.deepEqual(reg.cron.map((c) => [c.name, c.spec]), [['crm_gmail_sync', '*/15 * * * *'], ['crm_pos_sync', '7 * * * *'], ['crm_dormant_sweep', '15 6 * * *']]);
+    assert.deepEqual(reg.cron.map((c) => [c.name, c.spec]), [['crm_gmail_sync', '*/15 * * * *'], ['crm_pos_sync', '7 * * * *'], ['crm_dormant_sweep', '15 6 * * *'], ['crm_reminders', '*/15 * * * *']]);
   });
 });
 
@@ -192,7 +192,7 @@ describe('routes', () => {
     const flagged = authUser(rt.app, { must_change_password: true });
     assert.strictEqual(route('GET', '/api/crm/status').handler(requestEvent({ auth: flagged })).status, 200);
     const guarded = reg.routes.filter((r) => r.path.startsWith('/api/crm/') && !['/api/crm/status', '/api/crm/public-config', '/api/crm/google/callback'].includes(r.path));
-    assert.strictEqual(guarded.length, 9);
+    assert.strictEqual(guarded.length, 11);
     for (const r of guarded) assert.throws(() => r.handler(requestEvent({ auth: flagged })), ForbiddenError, r.path);
   });
 
@@ -410,4 +410,44 @@ test('partial separate administrator configuration never mixes credentials', () 
   reg.bootstrap[0]({ next() {} });
   assert.equal(rt.app.rows('users').length, 0);
   assert.match(rt.stdout.at(-1), /refusing mixed credentials/);
+});
+
+test('digests isolate owners, respect local day and reserve once even on mail failure', () => {
+  const {rt, route, crm} = boot();
+  const app = rt.app;
+  const user = authUser(app, {verified:true});
+  const second = authUser(app, {verified:true, email:'other@example.org'});
+  const read = auth => route('GET','/api/crm/reminders').handler(requestEvent({auth})).body;
+  const write = (auth, body) => route('POST','/api/crm/reminders').handler(requestEvent({auth,body}));
+  assert.equal(read(user).enabled, false);
+  assert.throws(() => write(user, { enabled:true, hour:24 }), /Invalid/);
+  assert.throws(() => read(new Record({name:'_superusers'}, {})), /CRM users/);
+  const pref = {enabled:true, hour:0, zone:'America/Costa_Rica', language:'es'};
+  write(user, {...pref, user:second.id});
+  assert.equal(read(second).enabled, false);
+  const run = rt.ctx.require(path.join(HOOKS_DIR,'lib/reminders.js')).run;
+  const now = Date.parse('2026-12-11T06:00:00Z');
+  const sent = [];
+  rt.ctx.MailerMessage = class { constructor(o) { Object.assign(this,o); } };
+  app.newMailClient = () => ({send: msg => sent.push(msg)});
+  app.settings().smtp.enabled = true;
+  app.save(new Record(app.findCollectionByNameOrId('accounts'), {owner:user.id, next_followup_at:'2026-12-11 05:59:59Z', last_order_at:'2026-01-01 00:00:00Z'}));
+  for (const owner of [user.id, second.id]) app.save(new Record(app.findCollectionByNameOrId('deals'), {owner, next_followup_at:'2026-12-11 06:00:00Z'}));
+  run(now);
+  rt.env.CRM_REMINDERS = '1';
+  run(now - 1);
+  assert.equal(sent.length,0);
+  run(now);
+  run(now);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].to[0].address,user.email());
+  assert.match(sent[0].text,/Vencidos: 1\nHoy: 1\nCuentas inactivas: 1/);
+  assert.equal(crm.kvGet('digest:'+user.id+':2026-12-11'), 'sent');
+  write(user, {...pref,enabled:false});
+  write(second, {...pref,zone:'UTC',hour:6,language:'en'});
+  app.newMailClient = () => ({send: () => {throw Error('private');}});
+  run(now);
+  run(now);
+  assert.equal(rt.stdout.length,1);
+  assert.doesNotMatch(rt.stdout[0],/private/);
 });

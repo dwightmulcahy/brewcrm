@@ -7,6 +7,14 @@ pb.autoCancellation(false);
 const spanish = localStorage.getItem("brewcrm.language") === "es";
 const locale = spanish ? "es-CR" : "en-CR";
 const messages = {
+  "Email reminders": "Recordatorios por correo",
+  "Daily summary": "Resumen diario",
+  "Delivery hour": "Hora de envío",
+  "Time zone": "Zona horaria",
+  "Save preferences": "Guardar preferencias",
+  "Complete": "Completar",
+  "Reschedule": "Reprogramar",
+  "Save": "Guardar",
   "About": "Acerca de",
   "Email": "Correo electrónico",
   "Password": "Contraseña",
@@ -763,6 +771,7 @@ route("followups", async () => {
   });
 
   app.innerHTML = `
+    <button class="btn" id="reminders">${tr("Email reminders")}</button>
     <div class="page-head"><div><h1>${tr("Follow-ups")}</h1><p>${tr("Due now and over the next 7 days.")}</p></div></div>
     <div class="list">
       ${rows.map((r) => `
@@ -774,6 +783,8 @@ route("followups", async () => {
           </div>
           <div class="actions">
             ${r.account.phone ? `<a class="btn btn-sm" href="tel:${esc(r.account.phone)}">${tr("Call")}</a>` : ""}
+            <button class="btn btn-sm" data-finish="${rows.indexOf(r)}">${tr("Complete")}</button>
+            <button class="btn btn-sm" data-move="${rows.indexOf(r)}">${tr("Reschedule")}</button>
             <button class="btn btn-sm btn-primary" data-log="${r.account.id}">${tr("Log activity")}</button>
           </div>
         </div>`).join("") || `<div class="empty">Nothing due this week. Log an activity with a follow-up date to schedule one.</div>`}
@@ -787,6 +798,27 @@ route("followups", async () => {
           <div class="actions"><button class="btn btn-sm" data-log="${a.id}">${tr("Log activity")}</button></div>
         </div>`).join("") || `<div class="empty">${tr("Every account has recent activity.")}</div>`}
     </div>`;
+  const change = async (row, at) => {
+    await pb.collection(row.deal ? "deals" : "accounts").update((row.deal || row.account).id, { next_followup_at: at });
+    await render();
+  };
+  for (const button of $$("[data-finish]")) button.onclick = () => busy(button, () => change(rows[button.dataset.finish], ""));
+  for (const button of $$("[data-move]")) button.onclick = () => {
+    const row = rows[button.dataset.move];
+    openDialog(`<form class="form"><label>${tr("Next follow-up")}<input required type="datetime-local" name="at" value="${toLocalInput(row.at)}"></label>
+      <button class="btn" type="button" data-close>${tr("Cancel")}</button><button class="btn btn-primary" type="submit">${tr("Save")}</button></form>`,
+      data => change(row, data.at));
+  };
+  $("#reminders").onclick = () => busy($("#reminders"), async () => {
+    const pref = await api("/reminders");
+    openDialog(`<form class="form"><h2>${tr("Email reminders")}</h2>
+      <label><input type="checkbox" name="enabled" ${pref.enabled ? "checked" : ""}>${tr("Daily summary")}</label>
+      <label>${tr("Delivery hour")}<input required type="number" name="hour" min="0" max="23" value="${pref.hour}"></label>
+      <label>${tr("Time zone")}<select name="zone">${options([["America/Costa_Rica","Costa Rica"],["UTC","UTC"]], pref.zone)}</select></label>
+      <button class="btn" type="button" data-close>${tr("Cancel")}</button>
+      <button class="btn btn-primary" type="submit">${tr("Save preferences")}</button></form>`,
+      data => api("/reminders", { method: "POST", body: { ...data, language: spanish ? "es" : "en" } }));
+  });
   $$("[data-log]").forEach((b) => b.addEventListener("click", () => touchDialog(b.dataset.log, render)));
 });
 
