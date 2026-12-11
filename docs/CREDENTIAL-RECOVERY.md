@@ -20,4 +20,8 @@ Set `CRM_TOKEN_PREVIOUS_KEY` to the old Gmail token key and `CRM_TOKEN_ENCRYPTIO
 - Verify database integrity, sign-in, customer/deal/activity counts, and successful decryption in the isolated instance. Verify that you can return to the original production version and configuration if necessary.
 - Record the backup time, restore time and discrepancies. A successful backup upload is not proof of a recoverable database.
 
-This PR adds token encryption, lazy legacy migration, rotation, configuration validation and regression tests. Automated real-backup/restore CI and managed off-NAS scheduling remain part of #41.
+## Automated recovery regression
+
+Set `BACKUP_CRON` (for example `0 3 * * *`) and `BACKUP_KEEP` (default 7) to manage the native PocketBase backup schedule from the environment. Leave `BACKUP_CRON` empty to retain existing dashboard-managed settings. Configure S3-compatible storage in the dashboard or an off-NAS QNAP HBS job independently; verify its actual operation.
+
+Run `PB_BIN=$(scripts/fetch-pocketbase.sh) npm run test:backup` on a development machine with `unzip` available. CI runs the same drill against the pinned PocketBase binary. It creates a disposable CRM database and encrypted mock Gmail connection, takes a native backup, extracts it into a separate data directory, checks records and credentials after restart, then verifies that an incorrect token key cannot read or change ciphertext. It never touches a production database or mailbox. This validates local backup recovery, not the availability or retention policy of a particular off-NAS provider.

@@ -122,6 +122,7 @@ export function createApp() {
   const settings = {
     meta: { appURL: 'http://localhost:8090', appName: 'Acme', senderAddress: '', senderName: '' },
     smtp: { enabled: false, host: '', port: 0, username: '', password: '', tls: false },
+    backups: { cron: '', cronMaxKeep: 3 },
     rateLimits: { enabled: false, rules: [{ label: '*:auth', maxRequests: 2, duration: 3 }] },
     _isSettings: true,
   };

@@ -151,3 +151,20 @@ describe('logging', () => {
     assert.doesNotThrow(() => rt.lib().log('INFO', 'x'));
   });
 });
+
+test('native scheduled backups are opt-in and preserve existing settings otherwise', () => {
+  const rt = createRuntime();
+  const s = rt.app.settings();
+  s.backups.cron = '0 2 * * *';
+  rt.lib().applyEnvSettings(rt.app);
+  assert.equal(s.backups.cron, '0 2 * * *');
+  rt.env.BACKUP_CRON = '0 3 * * *';
+  rt.lib().applyEnvSettings(rt.app);
+  assert.equal(s.backups.cron, '0 3 * * *');
+  assert.equal(s.backups.cronMaxKeep, 7);
+  rt.env.BACKUP_KEEP = '14';
+  rt.lib().applyEnvSettings(rt.app);
+  assert.equal(s.backups.cronMaxKeep, 14);
+  rt.env.BACKUP_KEEP = '0';
+  assert.throws(() => rt.lib().applyEnvSettings(rt.app), /BACKUP_KEEP/);
+});
