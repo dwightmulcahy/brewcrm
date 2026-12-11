@@ -244,7 +244,7 @@ describe('routes', () => {
       { method: 'POST', match: 'http://t', reply: () => ({ json: { access_token: 'AT', refresh_token: 'RT', expires_in: 3600 } }) },
       { match: 'http://g/gmail/v1/users/me/profile', reply: () => ({ json: { emailAddress: 'me@x.cr' } }) },
     ]);
-    const me = authUser(rt.app);
+    const me = authUser(rt.app, { role: "administrator" });
     const url = new URL(route('GET', '/api/crm/google/auth-url').handler(requestEvent({ auth: me })).body.url);
     const cb = route('GET', '/api/crm/google/callback').handler;
     assert.strictEqual(cb(requestEvent({ query: { error: 'access_denied' } })).redirect, '/#/settings?google=access_denied');
@@ -371,4 +371,42 @@ describe('cron jobs', () => {
     reg.cron[0].fn();
     assert.strictEqual(JSON.parse(rt.stdout.at(-1)).message, 'gmail sync failed');
   });
+});
+
+test('configured bootstrap account is promoted without resetting its changed password', () => {
+  const { rt, reg, crm } = boot({ PB_ADMIN_EMAIL: 'owner@x.cr', PB_ADMIN_PASSWORD: 'Strong-pass-2026!' });
+  reg.bootstrap[0]({ next() {} });
+  const user = rt.app.rows('users')[0];
+  user.role = '';
+  user.password = 'changed-in-app-2027';
+  reg.bootstrap[0]({ next() {} });
+  assert.equal(rt.app.rows('users')[0].role, 'administrator');
+  assert.equal(rt.app.rows('users')[0].password, 'changed-in-app-2027');
+});
+test('separate CRM administrator credentials take precedence', () => {
+  const { rt, reg } = boot({ PB_ADMIN_EMAIL: 'root@x.cr', PB_ADMIN_PASSWORD: 'Strong-pass-2026!', CRM_ADMIN_EMAIL: 'sales@x.cr', CRM_ADMIN_PASSWORD: 'Other-pass-2027!' });
+  reg.bootstrap[0]({ next() {} });
+  assert.equal(rt.app.rows('users')[0].email, 'sales@x.cr');
+  assert.equal(rt.app.rows('users')[0].role, 'administrator');
+});
+test('ordinary users cannot promote themselves or manage the shared mailbox', () => {
+  const { rt, recordHook, route, crm } = boot();
+  const me = authUser(rt.app, { role: 'salesperson' });
+  const record = rt.app.findRecordById('users', me.id);
+  record.set('role', 'administrator');
+  recordHook('onRecordUpdateRequest', 'users')[0](requestEvent({ auth: me, record, body: { role: 'administrator' } }));
+  assert.equal(record.getString('role'), 'salesperson');
+  for (const [method, p] of [['GET','/api/crm/google/auth-url'],['POST','/api/crm/google/disconnect'],['POST','/api/crm/sync/gmail']]) {
+    assert.throws(() => route(method,p).handler(requestEvent({ auth: me })), ForbiddenError);
+    assert.throws(() => route(method,p).handler(requestEvent({ auth: authUser(rt.app, { role: 'manager', email: 'manager@x.cr' }) })), ForbiddenError);
+  }
+  assert.throws(() => crm.requireAdministrator({ auth: null }), ForbiddenError);
+  assert.doesNotThrow(() => crm.requireAdministrator({ auth: new Record({ name: '_superusers' }) }));
+});
+
+test('partial separate administrator configuration never mixes credentials', () => {
+  const { rt, reg } = boot({ PB_ADMIN_EMAIL: 'root@x.cr', PB_ADMIN_PASSWORD: 'Strong-pass-2026!', CRM_ADMIN_EMAIL: 'sales@x.cr' });
+  reg.bootstrap[0]({ next() {} });
+  assert.equal(rt.app.rows('users').length, 0);
+  assert.match(rt.stdout.at(-1), /refusing mixed credentials/);
 });

@@ -12,8 +12,14 @@ onBootstrap((e) => {
   crm.markStarted();
   try { crm.applyEnvSettings($app); } catch (err) { crm.log("ERROR", "could not apply settings from .env", err); }
 
-  const email = ($os.getenv("PB_ADMIN_EMAIL") || "").replace(/\r/g, "").trim().toLowerCase();
-  const password = ($os.getenv("PB_ADMIN_PASSWORD") || "").replace(/\r/g, "");
+  const separateEmail = $os.getenv("CRM_ADMIN_EMAIL") || "";
+  const separatePassword = $os.getenv("CRM_ADMIN_PASSWORD") || "";
+  if (!!separateEmail !== !!separatePassword) {
+    crm.log("ERROR", "Set both CRM_ADMIN_EMAIL and CRM_ADMIN_PASSWORD; refusing mixed credentials.");
+    return;
+  }
+  const email = ($os.getenv("CRM_ADMIN_EMAIL") || $os.getenv("PB_ADMIN_EMAIL") || "").replace(/\r/g, "").trim().toLowerCase();
+  const password = ($os.getenv("CRM_ADMIN_PASSWORD") || $os.getenv("PB_ADMIN_PASSWORD") || "").replace(/\r/g, "");
   if (!email || !password) return;
   let users;
   try { users = $app.findCollectionByNameOrId("users"); } catch (_) { return; } // first-ever migrate run
@@ -21,7 +27,13 @@ onBootstrap((e) => {
     const fingerprint = $security.sha256(email + "\n" + password);
     let user = null;
     try { user = $app.findAuthRecordByEmail("users", email); } catch (_) {}
-    if (user && crm.kvGet("bootstrap:admin_fingerprint", "") === fingerprint) return; // unchanged
+    if (user && crm.kvGet("bootstrap:admin_fingerprint", "") === fingerprint) {
+      if (user.getString("role") !== "administrator") {
+        user.set("role", "administrator");
+        $app.save(user);
+      }
+      return; // unchanged credentials; upgrade the configured administrator role once
+    }
     const problems = crm.passwordProblems(password, email);
     if (problems.length) {
       crm.log("ERROR", "PB_ADMIN_PASSWORD is too weak for the CRM sign-in: " + problems.map((p) => (p === "EMAIL" ? "contains the email name" : "needs " + p)).join(", "));
@@ -34,6 +46,7 @@ onBootstrap((e) => {
     }
     user.setPassword(password);
     user.setVerified(true);
+    user.set("role", "administrator");
     user.set("must_change_password", false); // .env is the source of truth for this account
     $app.save(user);
     crm.kvSet("bootstrap:admin_fingerprint", fingerprint);
@@ -62,6 +75,7 @@ onRecordUpdateRequest((e) => {
   const body = e.requestInfo().body || {};
   const changingPassword = typeof body.password === "string" && body.password !== "";
   const superuser = e.hasSuperuserAuth();
+  if (!superuser) e.record.set("role", e.record.original().getString("role"));
   if (changingPassword) {
     crm.assertPassword(body.password, e.record.email());
     if (!superuser && body.password === body.oldPassword) {
@@ -174,6 +188,7 @@ routerAdd("POST", "/api/crm/leads/{id}/convert", (e) => {
 routerAdd("GET", "/api/crm/google/auth-url", (e) => {
   const crm = require(`${__hooks}/lib/crm.js`);
   crm.requireActive(e);
+  crm.requireAdministrator(e);
   return e.json(200, { url: crm.googleAuthUrl(e.auth.id) });
 }, $apis.requireAuth());
 
@@ -194,6 +209,7 @@ routerAdd("GET", "/api/crm/google/callback", (e) => {
 routerAdd("POST", "/api/crm/google/disconnect", (e) => {
   const crm = require(`${__hooks}/lib/crm.js`);
   crm.requireActive(e);
+  crm.requireAdministrator(e);
   crm.kvDel("google:tokens");
   crm.kvDel("gmail:last_sync");
   return e.json(200, { ok: true });
@@ -202,6 +218,7 @@ routerAdd("POST", "/api/crm/google/disconnect", (e) => {
 routerAdd("POST", "/api/crm/sync/gmail", (e) => {
   const crm = require(`${__hooks}/lib/crm.js`);
   crm.requireActive(e);
+  crm.requireAdministrator(e);
   return e.json(200, crm.gmailSync());
 }, $apis.requireAuth());
 
