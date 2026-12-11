@@ -361,6 +361,69 @@ async function loadStatus() {
 }
 
 // ---------------------------------------------------------------- pipeline
+route("sales", async () => {
+  const [accounts, deals, orders] = await Promise.all([
+    pb.collection("accounts").getFullList({ sort: "name", fields: "id,name,last_order_at,next_followup_at" }),
+    pb.collection("deals").getFullList({ fields: "account,stage,value,stage_changed_at,stage_history,next_followup_at" }),
+    pb.collection("touches").getFullList({ filter: "type = 'order'", fields: "account,external_id,occurred_at,amount" }),
+  ]);
+  app.innerHTML = `<h1>Sales dashboard</h1><div class="sales-grid">
+    <label>Account filter<select id="customer"><option value="">All accounts</option>${accounts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
+    <label>POS from<input id="since" type="date"></label><label>POS through<input id="until" type="date"></label>
+    </div><div id="metrics" aria-live="polite"></div>`;
+  const money = cents => (cents / 100).toFixed(2) + " " + esc(STATUS.currency);
+  const link = a => `<a href="#/account/${a.id}">${esc(a.name)}</a>`;
+  const draw = () => {
+    const id = $("#customer").value, from = $("#since").value, end = $("#until").value;
+    const view = $("#metrics");
+    if (from && end && from > end) {
+      view.textContent = "Choose a start date on or before the end date.";
+      return;
+    }
+    const customers = accounts.filter(a => !id || a.id === id);
+    const pipeline = deals.filter(d => !id || d.account === id);
+    const wins = pipeline.filter(d => ["first_order", "recurring", "dormant"].includes(d.stage)).length;
+    const closed = wins + pipeline.filter(d => d.stage === "lost").length;
+    const months = new Map(), buyers = new Map();
+    for (const o of orders) {
+      if (!o.external_id.startsWith("loyverse:") || (id && o.account !== id)) continue;
+      const day = toLocalInput(o.occurred_at).slice(0, 10);
+      if ((from && day < from) || (end && day > end)) continue;
+      const month = day.slice(0, 7), cents = Math.round(o.amount * 100);
+      const row = months.get(month) || { count: 0, net: 0 };
+      row.net += cents;
+      if (cents > 0) row.count++;
+      months.set(month, row);
+      buyers.set(o.account, (buyers.get(o.account) || 0) + cents);
+    }
+    const peak = Math.max(1, ...Array.from(months.values(), r => Math.abs(r.net)));
+    const bars = [...months.keys()].sort().map(month => {
+      const { net, count } = months.get(month);
+      const label = `${month} · ${count} ${count === 1 ? "order" : "orders"} · ${money(net)}`;
+      return `<div class="sale-bar" tabindex="0" title="${label}">${label}<div><i style="width:${100 * Math.abs(net) / peak}%;background:${net < 0 ? "#b34737" : "#16766a"}"></i></div></div>`;
+    });
+    const history = pipeline.flatMap(d => JSON.parse(d.stage_history || "[]"));
+    const stages = STAGES.map(([key, label]) => {
+      const group = pipeline.filter(d => d.stage === key);
+      const days = group.filter(d => d.stage_changed_at).map(d => Math.max(0, Math.floor((Date.now() - toDate(d.stage_changed_at)) / 86400000)));
+      const avg = days.length ? Math.round(days.reduce((a,b) => a+b, 0) / days.length) + " days" : "unknown";
+      const past = history.filter(h => h.stage === key && h.entered);
+      const elapsed = past.reduce((n,h) => n + (toDate(h.exited) - toDate(h.entered)), 0);
+      const duration = past.length ? " · completed visits: " + (elapsed / past.length / 86400000).toFixed(1) + " days" : "";
+      return `<p>${label} (${group.length}) · ${money(group.reduce((n,d) => n + Math.round(d.value * 100), 0))} · ${avg}${duration}</p>`;
+    });
+    const due = customers.filter(a => isOverdue(a.next_followup_at) || pipeline.some(d => d.account === a.id && d.stage !== "lost" && isOverdue(d.next_followup_at)));
+    const dormant = customers.filter(a => a.last_order_at && Date.now() - toDate(a.last_order_at) >= STATUS.dormant_days * 86400000);
+    view.innerHTML = `<section class="panel"><h2>Monthly POS sales after refunds</h2>${bars.join("") || "No POS sales in this period."}</section>
+      <div class="sales-grid"><section class="panel"><h2>Net purchases</h2>${customers.filter(a => buyers.has(a.id)).map(a => `<p>${link(a)} · ${money(buyers.get(a.id))}</p>`).join("") || "No purchases"}</section>
+      <section class="panel"><h2>Follow up today or overdue</h2>${due.map(link).join("<br>") || "Nothing due"}<h2>Dormant accounts</h2>${dormant.map(link).join("<br>") || "None"}</section>
+      <section class="panel"><h2>Estimated monthly pipeline</h2><p>Conversion ${pipeline.length ? Math.round(100*wins/pipeline.length)+"%" : "—"} · Win rate ${closed ? Math.round(100*wins/closed)+"%" : "—"}</p>
+      <p>Current stage · value · average age</p>${stages.join("")}</section></div>`;
+  };
+  for (const el of $$(".sales-grid select, .sales-grid input")) el.onchange = draw;
+  draw();
+});
+
 route("pipeline", async () => {
   const deals = await pb.collection("deals").getFullList({ expand: "account", sort: "next_followup_at,-updated" });
   app.innerHTML = `
