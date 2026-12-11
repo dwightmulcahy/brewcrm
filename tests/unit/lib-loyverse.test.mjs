@@ -195,3 +195,13 @@ describe('activity side effects', () => {
     assert.strictEqual(rt.app.rows('accounts').find((x) => x.id === fresh.id).last_touch_at, undefined);
   });
 });
+
+test('malformed provider pages cannot advance the watermark or leak payloads', () => {
+  for (const json of [{ receipts: 'private' }, { receipts: [null] }, { cursor: 7 }, [], 'private']) {
+    const rt = createRuntime({ env, routes: [{ match: /receipts/, reply: () => ({ json }) }] });
+    save(rt, 'accounts', { pos_customer_id: 'C1' });
+    const crm = rt.lib();
+    assert.throws(() => crm.loyverseSync(), /Malformed Loyverse response for \/receipts$/);
+    assert.strictEqual(crm.kvGet('loyverse:watermark', 'unset'), 'unset');
+  }
+});

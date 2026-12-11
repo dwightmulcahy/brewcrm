@@ -1,0 +1,189 @@
+const { env, nowIso, parseDate, kvGet, kvSet, form } = require(`${__hooks}/lib/shared.js`);
+
+// ------------------------------------------------------------ Loyverse POS
+// API: https://api.loyverse.com/v1.0 (Bearer access token from Back Office > Access tokens)
+// Receipts can't be filtered by customer server-side, so we page receipts by
+// updated_at and match customer_id locally. Money values are decimals (not cents).
+const loyBase = () => env("LOYVERSE_BASE_URL", "https://api.loyverse.com/v1.0").replace(/\/+$/, "");
+
+function loyHeaders() {
+  const tok = env("LOYVERSE_ACCESS_TOKEN", "");
+  if (!tok) throw new BadRequestError("LOYVERSE_ACCESS_TOKEN is not set.");
+  return { Authorization: "Bearer " + tok, Accept: "application/json" };
+}
+
+// GET with retry on 429 (Loyverse: 300 requests / 300 s per account)
+function loyGet(path, params) {
+  const clean = {};
+  for (const k of Object.keys(params || {})) {
+    if (params[k] !== "" && params[k] !== undefined && params[k] !== null) clean[k] = params[k];
+  }
+  const url = loyBase() + path + (Object.keys(clean).length ? "?" + form(clean) : "");
+  for (let attempt = 0; attempt < 4; attempt++) {
+    let res;
+    try {
+      res = $http.send({ url, headers: loyHeaders(), timeout: 30 });
+    } catch (err) {
+      throw new BadRequestError(`Could not reach Loyverse: ${String(err.message || err).slice(0, 300)}`);
+    }
+    if (res.statusCode === 429) { sleep(5000 * (attempt + 1)); continue; }
+    if (res.statusCode === 401) throw new BadRequestError("Loyverse rejected the access token (401). Check LOYVERSE_ACCESS_TOKEN.");
+    if (res.statusCode === 402) throw new BadRequestError("Loyverse API requires an active subscription/Integrations add-on (402).");
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw new BadRequestError(`Loyverse ${path} -> ${res.statusCode}: ${toString(res.body, 500)}`);
+    }
+    const data = res.json || {};
+    const rows = data[path.slice(1)];
+    if (typeof data !== "object" || Array.isArray(data) ||
+        (rows !== undefined && (!Array.isArray(rows) || rows.some(row => !row || typeof row !== "object"))) ||
+        (data.cursor != null && typeof data.cursor !== "string")) {
+      throw new BadRequestError("Malformed Loyverse response for " + path);
+    }
+    return data;
+  }
+  throw new BadRequestError("Loyverse rate limit: try again in a few minutes.");
+}
+
+function loyverseCustomers(q) {
+  const needle = String(q || "").toLowerCase().trim();
+  const out = [];
+  let cursor = "";
+  for (let i = 0; i < 40; i++) {
+    const data = loyGet("/customers", { limit: 250, cursor });
+    for (const c of data.customers || []) {
+      const hay = [c.name, c.email, c.phone_number, c.customer_code].filter(Boolean).join(" ").toLowerCase();
+      if (!needle || hay.indexOf(needle) >= 0) {
+        out.push({
+          id: c.id,
+          label: c.name || c.email || c.customer_code || c.id,
+          email: c.email || "",
+          phone: c.phone_number || "",
+          code: c.customer_code || "",
+          total_visits: c.total_visits || 0,
+          last_visit: c.last_visit || "",
+        });
+      }
+    }
+    cursor = data.cursor || "";
+    if (!cursor || out.length >= 50) break;
+  }
+  return out.slice(0, 50);
+}
+
+// Stage automation based on order history
+function applyOrderStage(tx, accountId, orderCount, lastOrder) {
+  const dormantDays = parseInt(env("DORMANT_DAYS", "45"), 10);
+  const lastMs = lastOrder ? lastOrder.getTime() : 0;
+  const stale = lastMs && Date.now() - lastMs > dormantDays * 86400000;
+  const deals = tx.findRecordsByFilter("deals", "account = {:a} && stage != 'lost'", "-updated", 50, 0, { a: accountId });
+  for (const d of deals) {
+    const s = d.getString("stage");
+    let next = s;
+    if (orderCount >= 1 && ["prospect", "contacted", "sampling", "proposal"].indexOf(s) >= 0) next = "first_order";
+    if (orderCount >= 2 && (s === "first_order" || next === "first_order")) next = "recurring";
+    if (stale && (next === "first_order" || next === "recurring")) next = "dormant";
+    if (!stale && s === "dormant" && orderCount >= 1) next = "recurring";
+    if (next !== s) {
+      d.set("stage", next);
+      d.set("stage_changed_at", nowIso());
+      tx.save(d);
+    }
+  }
+}
+
+function loyverseSync() {
+  if (!env("LOYVERSE_ACCESS_TOKEN", "")) return { skipped: "loyverse not configured" };
+  const accounts = $app.findRecordsByFilter("accounts", "pos_customer_id != ''", "", 2000, 0);
+  if (!accounts.length) return { updated: 0, note: "no accounts linked to Loyverse customers" };
+
+  const byCust = {};
+  let needBackfill = false;
+  for (const a of accounts) {
+    byCust[a.getString("pos_customer_id")] = a.id;
+    if (!a.getBool("pos_backfilled")) needBackfill = true;
+  }
+
+  const lookbackDays = parseInt(env("LOYVERSE_LOOKBACK_DAYS", "365"), 10);
+  const backfillFrom = new Date(Date.now() - lookbackDays * 86400000).toISOString();
+  const watermark = kvGet("loyverse:watermark", "");
+  // new links need a scan of the full lookback window; otherwise only changes since last sync (1h overlap)
+  const from = needBackfill || !watermark
+    ? backfillFrom
+    : new Date(new Date(watermark).getTime() - 3600 * 1000).toISOString();
+  const startedAt = new Date().toISOString();
+
+  const touchesCol = $app.findCollectionByNameOrId("touches");
+  let created = 0, updatedTouches = 0, removed = 0, scanned = 0, pages = 0;
+  const touchedAccounts = {};
+  let cursor = "";
+  do {
+    const data = loyGet("/receipts", { updated_at_min: from, limit: 250, cursor });
+    pages++;
+    for (const r of data.receipts || []) {
+      scanned++;
+      const accId = r.customer_id && byCust[r.customer_id];
+      if (!accId) continue;
+      const ext = "loyverse:" + r.receipt_number;
+      let t = null;
+      try { t = $app.findFirstRecordByData("touches", "external_id", ext); } catch (_) {}
+      if (r.cancelled_at) {
+        if (t) { $app.delete(t); removed++; touchedAccounts[accId] = true; }
+        continue;
+      }
+      const refund = r.receipt_type === "REFUND";
+      const amt = Math.round((Number(r.total_money) || 0) * 100) / 100 * (refund ? -1 : 1);
+      const isNew = !t;
+      if (isNew) t = new Record(touchesCol);
+      t.set("account", accId);
+      t.set("type", "order");
+      t.set("direction", "in");
+      t.set("occurred_at", new Date(r.receipt_date || r.created_at).toISOString());
+      t.set("summary", `${refund ? "Refund" : "Loyverse receipt"} #${r.receipt_number}` +
+        (r.line_items && r.line_items.length
+          ? ": " + r.line_items.slice(0, 6).map((li) => `${li.quantity}× ${li.item_name}${li.variant_name ? " (" + li.variant_name + ")" : ""}`).join(", ")
+          : ""));
+      t.set("amount", amt);
+      t.set("source", "loyverse");
+      t.set("external_id", ext);
+      $app.save(t);
+      if (isNew) created++; else updatedTouches++;
+      touchedAccounts[accId] = true;
+    }
+    cursor = data.cursor || "";
+  } while (cursor && pages < 400);
+
+  // Recompute 12-month order stats + stages for every linked account
+  const since = new Date(Date.now() - 365 * 86400000).toISOString().replace("T", " ");
+  let updated = 0;
+  $app.runInTransaction((tx) => {
+    for (const a0 of accounts) {
+      const a = tx.findRecordById("accounts", a0.id);
+      const orders = tx.findRecordsByFilter(
+        "touches", "account = {:a} && source = 'loyverse' && type = 'order' && occurred_at >= {:s}",
+        "-occurred_at", 5000, 0, { a: a.id, s: since },
+      );
+      let count = 0, total = 0, last = null;
+      for (const o of orders) {
+        const amt = o.getFloat("amount");
+        total += amt;
+        if (amt > 0) {
+          count++;
+          const d = parseDate(o.getString("occurred_at"));
+          if (d && (!last || d > last)) last = d;
+        }
+      }
+      a.set("order_count", count);
+      a.set("order_total", Math.round(total * 100) / 100);
+      a.set("last_order_at", last ? last.toISOString() : "");
+      a.set("pos_backfilled", true);
+      tx.save(a);
+      applyOrderStage(tx, a.id, count, last);
+      updated++;
+    }
+  });
+  kvSet("loyverse:watermark", startedAt);
+  kvSet("loyverse:last_sync", Date.now());
+  return { updated, created, updatedTouches, removed, scanned, pages, backfill: needBackfill || !watermark };
+}
+
+module.exports = { loyverseCustomers, loyverseSync };
