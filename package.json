@@ -12,7 +12,7 @@
     "build:offline": "node scripts/build.mjs offline",
     "test:backup": "node --test tests/integration/backup-restore.test.mjs",
     "test:smoke": "playwright test",
-    "test:unit": "c8 node --test 'tests/unit/*.test.mjs'",
+    "test:unit": "c8 node --test 'tests/unit/*.test.mjs' && node tests/critical-coverage.mjs",
     "test:e2e": "node -e \"require('fs').rmSync('coverage/e2e-tmp',{recursive:true,force:true})\" && playwright test -c playwright.e2e.config.mjs && npm run coverage:e2e",
     "coverage:e2e": "c8 report --temp-directory coverage/e2e-tmp --include pb_public/app.js --reporter text --reporter lcov --report-dir coverage/e2e --check-coverage --lines 90 --functions 90 --branches 85"
   },
