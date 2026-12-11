@@ -7,6 +7,10 @@ pb.autoCancellation(false);
 const spanish = localStorage.getItem("brewcrm.language") === "es";
 const locale = spanish ? "es-CR" : "en-CR";
 const messages = {
+  "Products": "Productos", "Add product": "Agregar producto", "Product history": "Historial de productos",
+  "Active": "Activo", "Inactive": "Inactivo", "Package": "Presentación", "Source": "Origen",
+  "Brewed": "Elaborado", "Resold": "Reventa", "Quote": "Cotización", "Quantity": "Cantidad",
+  "Currency": "Moneda", "Tap on": "Conectar barril", "Tap off": "Retirar barril",
   "Personal mailbox": "Buzón personal",
   "Link my mailbox": "Vincular mi buzón",
   "Import activity": "Importar actividad",
@@ -248,9 +252,9 @@ const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const toDate = (s) => (s ? new Date(String(s).replace(" ", "T")) : null);
 const fmtDate = (s) => { const d = toDate(s); return d ? d.toLocaleDateString(locale, { day: "numeric", month: "short", year: d.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined }) : ""; };
 const fmtDateTime = (s) => { const d = toDate(s); return d ? d.toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; };
-const fmtMoney = (n) => {
+const fmtMoney = (n, currency = STATUS.currency || "CRC") => {
   if (n === null || n === undefined || n === "") return "";
-  try { return new Intl.NumberFormat(locale, { style: "currency", currencyDisplay: "code", currency: STATUS.currency || "CRC", maximumFractionDigits: 2 }).format(n); }
+  try { return new Intl.NumberFormat(locale, { style: "currency", currencyDisplay: "code", currency, maximumFractionDigits: 2 }).format(n); }
   catch (_) { return String(n); }
 };
 const isOverdue = (s) => { const d = toDate(s); if (!d) return false; const end = new Date(); end.setHours(23, 59, 59, 999); return d <= end; };
@@ -581,10 +585,19 @@ async function loadStatus() {
 }
 
 // ---------------------------------------------------------------- pipeline
+function estimates(deals) {
+  const totals = new Map();
+  for (const d of deals) {
+    const code = d.currency || STATUS.currency || "CRC";
+    totals.set(code, (totals.get(code) || 0) + Math.round(d.value * 100));
+  }
+  return [...totals].map(([code, cents]) => code+" "+(cents/100).toFixed(2)).join(" · ");
+}
+
 route("sales", async () => {
   const [accounts, deals, orders] = await Promise.all([
     pb.collection("accounts").getFullList({ sort: "name", fields: "id,name,last_order_at,next_followup_at" }),
-    pb.collection("deals").getFullList({ fields: "account,stage,value,stage_changed_at,stage_history,next_followup_at" }),
+    pb.collection("deals").getFullList({ fields: "account,stage,value,currency,stage_changed_at,stage_history,next_followup_at" }),
     pb.collection("touches").getFullList({ filter: "type = 'order'", fields: "account,external_id,occurred_at,amount" }),
   ]);
   app.innerHTML = `<h1>${tr("Sales dashboard")}</h1><div class="sales-grid">
@@ -630,7 +643,7 @@ route("sales", async () => {
       const past = history.filter(h => h.stage === key && h.entered);
       const elapsed = past.reduce((n,h) => n + (toDate(h.exited) - toDate(h.entered)), 0);
       const duration = past.length ? tr(" · completed visits: ") + (elapsed / past.length / 86400000).toFixed(1) + tr(" days") : "";
-      return `<p>${label} (${group.length}) · ${money(group.reduce((n,d) => n + Math.round(d.value * 100), 0))} · ${avg}${duration}</p>`;
+      return `<p>${label} (${group.length}) · ${esc(estimates(group))} · ${avg}${duration}</p>`;
     });
     const due = customers.filter(a => isOverdue(a.next_followup_at) || pipeline.some(d => d.account === a.id && d.stage !== "lost" && isOverdue(d.next_followup_at)));
     const dormant = customers.filter(a => a.last_order_at && Date.now() - toDate(a.last_order_at) >= STATUS.dormant_days * 86400000);
@@ -663,20 +676,20 @@ route("pipeline", async () => {
     const showLost = $("#showLost").checked;
     board.innerHTML = STAGES.filter(([s]) => showLost || s !== "lost").map(([s, label]) => {
       const items = deals.filter((d) => d.stage === s && (!q || `${d.expand?.account?.name} ${d.expand?.account?.area} ${d.title}`.toLowerCase().includes(q)));
-      const total = items.reduce((n, d) => n + (Number(d.value) || 0), 0);
+      const total = estimates(items);
       const liters = items.reduce((n, d) => n + (Number(d.est_liters_month) || 0), 0);
       return `
         <section class="col" data-stage="${s}" style="${stageStyle(s)}" aria-label="${label}">
           <header class="col-head">
             <h3>${label}</h3>
-            <div class="meta">${items.length} ${items.length === 1 ? "deal" : "deals"}${total ? " · " + esc(fmtMoney(total)) : ""}${liters ? " · " + liters + " L/mo" : ""}</div>
+            <div class="meta">${items.length} ${items.length === 1 ? "deal" : "deals"}${total ? " · " + esc(total) : ""}${liters ? " · " + liters + " L/mo" : ""}</div>
           </header>
           <div class="col-body">
             ${items.map((d) => `
               <article class="deal" data-id="${d.id}" style="${stageStyle(s)}">
                 <a class="name" href="#/account/${d.account}" draggable="false">${esc(d.expand?.account?.name || "—")}</a>
                 <div class="sub">${esc(d.title || "")}${d.expand?.account?.area ? " · " + esc(d.expand.account.area) : ""}</div>
-                ${d.value || d.est_liters_month ? `<div class="sub">${d.value ? esc(fmtMoney(d.value)) : ""}${d.value && d.est_liters_month ? " · " : ""}${d.est_liters_month ? d.est_liters_month + " L/mo" : ""}</div>` : ""}
+                ${d.value || d.est_liters_month ? `<div class="sub">${d.value ? esc(fmtMoney(d.value, d.currency || STATUS.currency)) : ""}${d.value && d.est_liters_month ? " · " : ""}${d.est_liters_month ? d.est_liters_month + " L/mo" : ""}</div>` : ""}
                 ${d.next_followup_at ? `<div class="sub ${isOverdue(d.next_followup_at) ? "due" : ""}">Follow up ${esc(fmtDate(d.next_followup_at))}</div>` : ""}
                 ${d.next_step ? `<div class="sub">Next: ${esc(d.next_step)}</div>` : ""}
                 <select aria-label="Stage for ${esc(d.expand?.account?.name || "")}" data-stage-select="${d.id}">${options(STAGES, d.stage)}</select>
@@ -865,6 +878,62 @@ route("accounts", async (_, qs) => {
 });
 
 // ---------------------------------------------------------------- account detail
+route("products", async () => {
+  const products = await pb.collection("products").getFullList({sort:"name"});
+  const manage = ["manager","administrator"].includes(pb.authStore.record.role);
+  app.innerHTML = `<div class="page-head"><h1>${tr("Products")}</h1>
+    ${manage ? `<button class="btn" id="addProduct">${tr("Add product")}</button>` : ""}</div>
+    <div class="sales-grid">${products.map(p => `<section class="panel"><h2>${esc(p.name)}</h2>
+      <p>${esc(p.pack)} · ${esc(p.origin_kind)} · ${p.active ? tr("Active") : tr("Inactive")}</p>
+      <p>CRC ${(p.crc_minor/100).toFixed(2)} · USD ${(p.usd_minor/100).toFixed(2)}</p>
+      ${manage ? `<button class="btn" data-product="${p.id}">${tr("Edit")}</button>` : ""}</section>`).join("")}</div>`;
+  const edit = p => openDialog(`<form class="form">
+    <label>${tr("Name")}<input required name="name" value="${esc(p.name)}"></label>
+    <label>${tr("Package")}<select name="pack">${options(["draft","sixtel","can"].map(v=>[v,v]),p.pack)}</select></label>
+    <label>${tr("Source")}<select name="origin_kind">${options([["brewed",tr("Brewed")],["resold",tr("Resold")]],p.origin_kind)}</select></label>
+    <label>Loyverse item ID<input name="item_key" value="${esc(p.item_key)}"></label>
+    <label>Loyverse variant ID<input name="variant_key" value="${esc(p.variant_key)}"></label>
+    ${["crc","usd"].map(c=>`<label>${c.toUpperCase()}<input required type="number" step="0.01" min="0" name="${c}" value="${p.id ? (p[c+"_minor"]/100).toFixed(2) : ""}"></label>`).join("")}
+    <label><input type="checkbox" name="active" ${p.active !== false ? "checked" : ""}>${tr("Active")}</label>
+    <button type="button" data-close>${tr("Cancel")}</button><button class="btn" type="submit">${tr("Save")}</button></form>`, async data => {
+      await api("/products", {method:"POST",body:{...data,id:p.id}});
+      await render();
+    });
+  if (manage) {
+    $("#addProduct").onclick = () => edit({});
+    for (const el of $$("[data-product]")) el.onclick = () => edit(products.find(p=>p.id===el.dataset.product));
+  }
+});
+
+async function productHistory(account) {
+  const filter = pb.filter("account = {:account}",{account});
+  const [products, events, receipts] = await Promise.all([
+    pb.collection("products").getFullList({sort:"name"}),
+    pb.collection("product_events").getFullList({filter,sort:"-created"}),
+    pb.collection("touches").getFullList({filter:filter+" && source = 'loyverse' && pos_lines != ''",sort:"-occurred_at",fields:"pos_lines,occurred_at"}),
+  ]);
+  const eligible = products.filter(p=>p.active);
+  const purchases = receipts.flatMap(r=>{
+    let lines;
+    try { lines = JSON.parse(r.pos_lines); } catch (_) { return []; }
+    return Array.isArray(lines) ? lines.filter(Boolean).map(line=>{
+      const product = products.find(p=>p.variant_key && p.variant_key===line.variant);
+      return `<p>${esc(fmtDate(r.occurred_at))} · ${esc(line.quantity)} × ${esc(line.name)} · ${esc(line.currency)} ${esc(line.unit ?? "—")} ${esc(product?.pack)}</p>`;
+    }) : [];
+  });
+  openDialog(`<h2>${tr("Product history")}</h2>
+    ${events.map(e=>`<p>${esc(fmtDate(e.created))} · ${esc(e.kind)} · ${e.quantity} × ${esc(e.product_name)} (${esc(e.pack)}) · ${esc(e.currency)} ${(e.total_minor/100).toFixed(2)}</p>`).join("")}
+    ${purchases.join("")}
+    <form class="form"><label>${tr("Products")}<select required name="product">${options(eligible.map(p=>[p.id,p.name+" · "+p.pack]))}</select></label>
+    <label>${tr("Type")}<select name="kind">${options([["quote",tr("Quote")],["tap_on",tr("Tap on")],["tap_off",tr("Tap off")]])}</select></label>
+    <label>${tr("Quantity")}<input required type="number" min="1" step="1" name="quantity" value="1"></label>
+    <label>${tr("Currency")}<select name="currency"><option>CRC</option><option>USD</option></select></label>
+    <button type="button" data-close>${tr("Close")}</button><button type="submit" class="btn" ${eligible.length ? "" : "disabled"}>${tr("Save")}</button></form>`, async data=>{
+      const result = await api("/product-events",{method:"POST",body:{...data,account}});
+      toast(data.currency+" "+(result.total_minor/100).toFixed(2));
+    });
+}
+
 route("account", async (id) => {
   const [a, contacts, deals, touches] = await Promise.all([
     pb.collection("accounts").getOne(id),
@@ -880,6 +949,7 @@ route("account", async (id) => {
         <p>${esc([a.type, a.area].filter(Boolean).join(" · "))}${a.next_followup_at ? ` · <span class="${isOverdue(a.next_followup_at) ? "due" : ""}">Follow up ${esc(fmtDateTime(a.next_followup_at))}</span>` : ""}</p>
       </div>
       <div class="row">
+        <button class="btn" id="history">${tr("Product history")}</button>
         <button class="btn" id="editAcc">${tr("Edit")}</button>
         <button class="btn btn-primary" id="logHere">${tr("Log activity")}</button>
       </div>
@@ -921,7 +991,7 @@ route("account", async (id) => {
                 <span><span class="stage-pill" style="${stageStyle(d.stage)}">${STAGE_LABEL[d.stage]}</span> ${esc(d.title || "")}</span>
                 <button class="btn btn-sm" data-edit-deal="${d.id}">${tr("Edit")}</button>
               </div>
-              <div class="small muted">${[d.value ? fmtMoney(d.value) : "", d.est_liters_month ? d.est_liters_month + " L/mo" : "", d.next_step ? "Next: " + d.next_step : ""].filter(Boolean).map(esc).join(" · ")}</div>
+              <div class="small muted">${[d.value ? fmtMoney(d.value, d.currency || STATUS.currency) : "", d.est_liters_month ? d.est_liters_month + " L/mo" : "", d.next_step ? "Next: " + d.next_step : ""].filter(Boolean).map(esc).join(" · ")}</div>
               ${d.stage === "lost" && d.lost_reason ? `<div class="small muted">Lost: ${esc(d.lost_reason)}</div>` : ""}
             </div>`).join("") || `<p class="muted small">${tr("No deals yet.")}</p>`}
         </section>
@@ -948,6 +1018,7 @@ route("account", async (id) => {
 
   const reload = () => render();
   $("#logHere").addEventListener("click", () => touchDialog(id, reload));
+  $("#history").onclick = () => busy($("#history"), () => productHistory(id));
   $("#editAcc").addEventListener("click", () => accountDialog(a, reload));
   $("#addContact").addEventListener("click", () => contactDialog(id, null, reload));
   $$("[data-edit-contact]").forEach((b) => b.addEventListener("click", () => contactDialog(id, contacts.find((c) => c.id === b.dataset.editContact), reload)));
@@ -1110,7 +1181,8 @@ async function dealDialog(accountId, d, done) {
         <label>${tr("Stage")}<select name="stage">${options(STAGES, d.stage || "prospect")}</select></label>
       </div>
       <div class="grid-2">
-        <label>Value per month (${esc(STATUS.currency || "CRC")})<input name="value" type="number" min="0" step="any" value="${d.value ?? ""}"></label>
+        <label>${tr("Currency")}<select name="currency">${options([["CRC","CRC"],["USD","USD"]],d.currency || STATUS.currency)}</select></label>
+        <label>Value per month<input name="value" type="number" min="0" step="any" value="${d.value ?? ""}"></label>
         <label>${tr("Est. liters per month")}<input name="est_liters_month" type="number" min="0" step="any" value="${d.est_liters_month ?? ""}"></label>
       </div>
       <label>${tr("Next step")}<input name="next_step" value="${esc(d.next_step)}"></label>

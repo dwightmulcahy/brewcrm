@@ -192,7 +192,7 @@ describe('routes', () => {
     const flagged = authUser(rt.app, { must_change_password: true });
     assert.strictEqual(route('GET', '/api/crm/status').handler(requestEvent({ auth: flagged })).status, 200);
     const guarded = reg.routes.filter((r) => r.path.startsWith('/api/crm/') && !['/api/crm/status', '/api/crm/public-config', '/api/crm/google/callback'].includes(r.path));
-    assert.strictEqual(guarded.length, 12);
+    assert.strictEqual(guarded.length, 14);
     for (const r of guarded) assert.throws(() => r.handler(requestEvent({ auth: flagged })), ForbiddenError, r.path);
   });
 
@@ -450,4 +450,29 @@ test('digests isolate owners, respect local day and reserve once even on mail fa
   run(now);
   assert.equal(rt.stdout.length,1);
   assert.doesNotMatch(rt.stdout[0],/private/);
+});
+
+test('catalog prices round in minor units and quote snapshots survive edits', () => {
+  const {rt,route} = boot();
+  for (const name of ['products','product_events']) rt.app.defineCollection(name);
+  const admin = authUser(rt.app,{role:'manager'}), rep = authUser(rt.app);
+  const call = (path,auth,body) => route('POST','/api/crm/'+path).handler(requestEvent({auth,body})).body;
+  const base = {name:'IPA',pack:'sixtel',origin_kind:'brewed',active:true,crc:'1999.995',usd:'1.005'};
+  assert.throws(()=>call('products',rep,base),ForbiddenError);
+  assert.throws(()=>call('products',admin,{...base,crc:'-1'}),BadRequestError);
+  assert.throws(()=>call('products',admin,{...base,pack:'unknown'}),BadRequestError);
+  const {id} = call('products',admin,base);
+  const quote = {account:'a',kind:'quote',quantity:3,product:id,currency:'USD'};
+  const save = data=>call('product-events',rep,{...quote,...data});
+  assert.equal(save({}).total_minor,303);
+  assert.equal(save({currency:'CRC'}).total_minor,600000);
+  assert.throws(()=>save({currency:'EUR'}),BadRequestError);
+  assert.throws(()=>save({quantity:Number.MAX_SAFE_INTEGER}),BadRequestError);
+  save({kind:'tap_on'});
+  call('products',admin,{...base,id,usd:'3.00',pack:'can'});
+  assert.throws(()=>save({kind:'tap_off'}),BadRequestError);
+  assert.equal(save({}).total_minor,900);
+  assert.equal(rt.app.rows('product_events')[0].total_minor,303);
+  call('products',admin,{...base,id,active:false});
+  assert.throws(()=>save({}),BadRequestError);
 });

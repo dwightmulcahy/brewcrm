@@ -339,3 +339,15 @@ routerAdd("POST", "/api/crm/mailbox", e => {
   if (action !== "status") throw new BadRequestError("Invalid mailbox action");
   return e.json(200, { connected: !!crm.kvGet("google:tokens:" + id, null) });
 }, $apis.requireAuth());
+
+routerAdd("POST", "/api/crm/products", e => {
+  const crm = require(`${__hooks}/lib/crm.js`);
+  crm.requireActive(e);
+  return e.json(200, require(`${__hooks}/lib/products.js`).saveProduct(e.auth, e.requestInfo().body));
+}, $apis.requireAuth());
+
+routerAdd("POST", "/api/crm/product-events", e => {
+  const crm = require(`${__hooks}/lib/crm.js`);
+  crm.requireActive(e);
+  return e.json(200, require(`${__hooks}/lib/products.js`).event(e.requestInfo().body));
+}, $apis.requireAuth());

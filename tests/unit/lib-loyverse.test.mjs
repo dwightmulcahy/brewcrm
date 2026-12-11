@@ -61,7 +61,7 @@ describe('Loyverse sync', () => {
     let receipts = [
       { receipt_number: '1-1', receipt_type: 'SALE', customer_id: 'C1', receipt_date: iso(40 * DAY), total_money: 30000, line_items: [{ quantity: 1, item_name: 'Keg IPA', variant_name: '20L' }, { quantity: 2, item_name: 'Cans' }] },
       { receipt_number: '1-2', receipt_type: 'SALE', customer_id: 'C1', receipt_date: iso(10 * DAY), total_money: 45000.555 },
-      { receipt_number: '1-3', receipt_type: 'REFUND', customer_id: 'C1', created_at: iso(9 * DAY), total_money: 5000 },
+      { receipt_number: '1-3', receipt_type: 'REFUND', customer_id: 'C1', created_at: iso(9 * DAY), total_money: 5000, line_items: [{variant_id:'V1',item_id:'I1',item_name:'IPA',quantity:2,price:2500}] },
       { receipt_number: '1-4', receipt_type: 'SALE', customer_id: 'OTHER', receipt_date: iso(DAY), total_money: 1 },
       { receipt_number: '1-5', receipt_type: 'SALE', customer_id: null, receipt_date: iso(DAY), total_money: 1 },
       { receipt_number: '1-6', receipt_type: 'SALE', customer_id: 'C1', receipt_date: iso(DAY), total_money: 'x', cancelled_at: iso(0) },
@@ -79,6 +79,7 @@ describe('Loyverse sync', () => {
     save(rt, 'deals', { account: acc.id, stage: 'lost' });
 
     const r1 = crm.loyverseSync();
+    assert.deepEqual(JSON.parse(rt.app.rows('touches').find(r=>r.external_id==='loyverse:1-3').pos_lines), [{item:'I1',variant:'V1',name:'IPA',quantity:-2,unit:2500,currency:'CRC'}]);
     assert.deepEqual(r1, { updated: 1, created: 3, updatedTouches: 0, removed: 0, scanned: 6, pages: 2, backfill: true });
     const lookbackDays = Math.round((Date.now() - Date.parse(queries[0].from)) / DAY);
     assert.strictEqual(lookbackDays, 365);
@@ -87,7 +88,7 @@ describe('Loyverse sync', () => {
     assert.ok(a.last_order_at.startsWith(iso(10 * DAY).slice(0, 10)));
     const t = Object.fromEntries(rt.app.rows('touches').map((x) => [x.external_id, x]));
     assert.strictEqual(t['loyverse:1-1'].summary, 'Loyverse receipt #1-1: 1× Keg IPA (20L), 2× Cans');
-    assert.deepEqual([t['loyverse:1-3'].summary, t['loyverse:1-3'].amount], ['Refund #1-3', -5000]);
+    assert.deepEqual([t['loyverse:1-3'].summary, t['loyverse:1-3'].amount], ['Refund #1-3: 2× IPA', -5000]);
     assert.strictEqual(rt.app.rows('deals').find((d) => d.id === deal.id).stage, 'recurring');
     assert.strictEqual(rt.app.rows('deals').find((d) => d.stage === 'lost').stage, 'lost');
 

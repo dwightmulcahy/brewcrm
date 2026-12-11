@@ -113,3 +113,17 @@ test('stage history migration preserves the stage field on rollback', () => {
   assert.ok(fields.getByName('stage'));
   assert.ok(!fields.getByName('stage_history'));
 });
+
+test('products and history are read-only for ordinary REST writes', () => {
+  const app = makeApp();
+  loadMigration('1730700000_init_crm.js').up(app);
+  const m = loadMigration('1731100000_products.js');
+  m.up(app);
+  for (const name of ['products','product_events']) {
+    const c = app.cols.get(name);
+    assert.match(c.listRule,/must_change_password/);
+    assert.deepEqual(rules(c).slice(2),[null,null,null]);
+  }
+  m.down(app);
+  assert.ok(!app.cols.has('products'));
+});
