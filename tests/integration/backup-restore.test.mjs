@@ -78,10 +78,26 @@ test('native backup restores records and encrypted credentials into an isolated 
   const create = (coll, token, body) => call('POST', '/api/collections/' + coll + '/records', token, body);
   const record = (coll, token, id) => call('GET', '/api/collections/' + coll + '/records/' + id, token);
   try {
+    // Create a pre-role installation, including data written before the upgrade.
+    const legacy = path.join(work, 'legacy');
+    fs.mkdirSync(legacy);
+    for (const file of ['1730700000_init_crm.js', '1730800000_password_policy.js']) {
+      fs.copyFileSync(path.join(ROOT, 'pb_migrations', file), path.join(legacy, file));
+    }
+    fs.writeFileSync(path.join(legacy, '1730800001_fixture.js'), `
+      migrate(app => {
+        const account = new Record(app.findCollectionByNameOrId("accounts"));
+        account.set("name", "Pre-upgrade account");
+        app.save(account);
+      }, () => {});
+    `);
+    run('migrate', 'up', ...args(data).map(a => a.startsWith('--migrationsDir=') ? '--migrationsDir=' + legacy : a));
     run('migrate', 'up', ...args(data));
     run('superuser', 'upsert', email, password, '--dir=' + data, '--encryptionEnv=PB_ENCRYPTION_KEY');
     await start(data);
     let user = await login('users'), admin = await login('_superusers');
+    const before = await call('GET', '/api/collections/accounts/records', user);
+    assert.equal(before.items[0].name, 'Pre-upgrade account');
     const settings = await call('GET', '/api/settings', admin);
     assert.equal(settings.backups.cron, '0 3 * * *');
     assert.equal(settings.backups.cronMaxKeep, 7);
@@ -113,6 +129,7 @@ test('native backup restores records and encrypted credentials into an isolated 
     await stop();
     await start(restored);
     user = await login('users'); admin = await login('_superusers');
+    assert.equal((await record('accounts', user, before.items[0].id)).name, 'Pre-upgrade account');
     assert.equal((await record('accounts', user, account.id)).name, account.name);
     assert.equal((await record('deals', user, deal.id)).title, deal.title);
     assert.equal((await record('touches', user, touch.id)).summary, touch.summary);

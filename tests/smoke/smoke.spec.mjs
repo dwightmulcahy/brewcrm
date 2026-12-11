@@ -167,3 +167,20 @@ test('anonymous requests cannot read CRM data that exists', async ({ request }) 
     expect((await res.json()).totalItems).toBe(0);
   }
 });
+
+test('rep cannot escalate privileges or disconnect Gmail in the hardened image', async ({ request }) => {
+  test.skip(!ADMIN_EMAIL, 'PB_ADMIN_EMAIL not set');
+  const login = await request.post('/api/collections/users/auth-with-password', {
+    data: { identity: REP.email, password: REP.own },
+  });
+  expect(login.ok()).toBeTruthy();
+  const { token, record } = await login.json();
+  const headers = { Authorization: token };
+  const url = '/api/collections/users/records/' + record.id;
+  const update = await request.patch(url, { headers, data: { role: 'administrator' } });
+  expect([200, 400, 403, 404]).toContain(update.status());
+  const saved = await request.get(url, { headers });
+  expect(saved.ok()).toBeTruthy();
+  expect((await saved.json()).role).toBe(record.role);
+  expect((await request.post('/api/crm/google/disconnect', { headers })).status()).toBe(403);
+});
