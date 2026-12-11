@@ -91,7 +91,7 @@ Internet -> host port -> hotpot -> http://brewcrm:8080
 4. Set `APP_URL` to the public URL users open (it's used for the Gmail OAuth redirect).
 5. logwatch: `TARGET_CONTAINER=brewcrm`, `APP_NAME=BrewCRM`.
 
-BrewCRM writes one JSON line per request to stdout in logwatch's format (`timestamp`, `level`, `method`, `path`, `status_code`, `duration_ms`, `client`, `user_agent`). `/health` probes are included for logwatch's uptime and latency checks. PocketBase prints three plain-text "Server started" lines on each container start; those are the only non-JSON lines. Set `ACCESS_LOG=0` to turn the access log off.
+BrewCRM writes one JSON line per request to stdout in logwatch's format (`timestamp`, `level`, `method`, `path`, `status_code`, `duration_ms`, `client`, `user_agent`). `/health` probes are included for logwatch's uptime and latency checks. PocketBase prints three plain-text startup banner lines (server address, dashboard and REST API); those are the only non-JSON lines allowed by the container log contract. Set `ACCESS_LOG=0` to turn the access log off.
 
 Do not expose QTS admin ports to the internet.
 
