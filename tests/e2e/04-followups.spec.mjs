@@ -31,3 +31,25 @@ test('follow-ups: due and scheduled items, deal context, going quiet, log from t
   await dialog(page).getByRole('button', { name: 'Save activity' }).click();
   await expect(row('Quiet Pub').first()).toContainText('Scheduled');
 });
+
+test('opt in, opt out, reschedule and finish a single follow-up', async ({page,api}) => {
+  const {deal} = await api.account('Reminder fixture', {}, {next_followup_at:at(1)});
+  await signInAdmin(page);
+  await page.locator('[data-route=followups]').click();
+  for (const expected of [false,true]) {
+    await page.getByRole('button',{name:'Email reminders'}).click();
+    const enabled = dialog(page).getByLabel('Daily summary');
+    await expect(enabled).toBeChecked({checked:expected});
+    await enabled.click();
+    await dialog(page).getByRole('button',{name:'Save preferences'}).click();
+    await expect(dialog(page)).toHaveCount(0);
+  }
+  const row = page.locator('.item',{hasText:'Reminder fixture'});
+  await row.getByText('Reschedule').click();
+  await dialog(page).locator('input').fill('2024-01-01T08:00');
+  await dialog(page).getByText('Save').click();
+  await expect(row).toContainText('Due');
+  await row.getByText('Complete').click();
+  await expect(row).toHaveCount(0);
+  expect((await api.list('deals', 'id="'+deal.id+'"')).items[0].next_followup_at).toBe('');
+});
