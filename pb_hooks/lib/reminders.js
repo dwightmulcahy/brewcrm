@@ -1,8 +1,7 @@
 const { env, kvGet, kvSet, log, appUrl } = require(`${__hooks}/lib/shared.js`);
-const { requireActive, mailConfigured } = require(`${__hooks}/lib/auth.js`);
+const { mailConfigured } = require(`${__hooks}/lib/auth.js`);
 
 function preference(e, body) {
-  requireActive(e);
   if (e.auth.collection().name !== "users") throw new ForbiddenError("CRM users only");
   const key = "reminders:" + e.auth.id;
   if (body) {

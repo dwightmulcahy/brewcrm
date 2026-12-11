@@ -304,10 +304,14 @@ cronAdd("crm_dormant_sweep", "15 6 * * *", () => {
 });
 
 routerAdd("GET", "/api/crm/reminders", e => {
+  const crm = require(`${__hooks}/lib/crm.js`);
+  crm.requireActive(e);
   return e.json(200, require(`${__hooks}/lib/reminders.js`).preference(e));
 }, $apis.requireAuth());
 
 routerAdd("POST", "/api/crm/reminders", e => {
+  const crm = require(`${__hooks}/lib/crm.js`);
+  crm.requireActive(e);
   return e.json(200, require(`${__hooks}/lib/reminders.js`).preference(e, e.requestInfo().body || {}));
 }, $apis.requireAuth());
 
