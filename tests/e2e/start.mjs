@@ -31,6 +31,7 @@ const env = {
   PB_ADMIN_PASSWORD: E2E.admin.password,
   GOOGLE_PLACES_API_KEY: 'e2e',
   PLACES_BASE_URL: mock,
+  CRM_TOKEN_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef',
   GOOGLE_CLIENT_ID: 'e2e-client',
   GOOGLE_CLIENT_SECRET: 'e2e-secret',
   GOOGLE_TOKEN_URL: `${mock}/token`,

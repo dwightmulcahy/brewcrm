@@ -137,14 +137,62 @@ function mailConfigured() {
 }
 
 // ---------------------------------------------------------------- kv store
-function kvGet(key, def) {
-  try {
-    const r = $app.findFirstRecordByData("kv", "key", key);
-    const raw = r.getString("value");
-    return raw === "" ? def : JSON.parse(raw);
-  } catch (_) {
-    return def;
+// Gmail credentials are encrypted separately from PocketBase's built-in settings.
+const TOKEN_KEY = "google:tokens";
+const ENCRYPTED_PREFIX = "enc:v1:";
+function credentialKey(name = "CRM_TOKEN_ENCRYPTION_KEY") {
+  const key = $os.getenv(name) || "";
+  // ASCII ensures the JS character count is also the AES byte count.
+  if (!/^[\x21-\x7e]{32}$/.test(key)) {
+    throw new BadRequestError(name + " must contain 32 printable ASCII characters.");
   }
+  return key;
+}
+
+function readCredentials(record, raw) {
+  const key = credentialKey();
+  let plain;
+  let migrate = !raw.startsWith(ENCRYPTED_PREFIX);
+  if (migrate) {
+    plain = raw; // legacy JSON; persist ciphertext before returning the tokens
+  } else {
+    const cipher = raw.slice(ENCRYPTED_PREFIX.length);
+    try {
+      plain = toString($security.decrypt(cipher, key));
+    } catch (_) {
+      // Explicit, temporary previous key enables controlled rotation.
+      const previous = $os.getenv("CRM_TOKEN_PREVIOUS_KEY") || "";
+      if (!previous) throw new BadRequestError("Stored Gmail credentials could not be decrypted.");
+      try {
+        plain = toString($security.decrypt(cipher, credentialKey("CRM_TOKEN_PREVIOUS_KEY")));
+        migrate = true;
+      } catch (_) {
+        throw new BadRequestError("Stored Gmail credentials could not be decrypted.");
+      }
+    }
+  }
+  let value;
+  try { value = JSON.parse(plain); }
+  catch (_) { throw new BadRequestError("Stored Gmail credentials are invalid."); }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new BadRequestError("Stored Gmail credentials are invalid.");
+  }
+  if (migrate) {
+    record.set("value", ENCRYPTED_PREFIX + $security.encrypt(JSON.stringify(value), key));
+    $app.save(record);
+  }
+  return value;
+}
+
+function kvGet(key, def) {
+  let r;
+  try { r = $app.findFirstRecordByData("kv", "key", key); }
+  catch (_) { return def; }
+  const raw = r.getString("value");
+  if (raw === "") return def;
+  // Do not silently swallow credential errors or overwrite unreadable ciphertext.
+  if (key === TOKEN_KEY) return readCredentials(r, raw);
+  try { return JSON.parse(raw); } catch (_) { return def; }
 }
 
 function kvSet(key, value) {
@@ -155,7 +203,9 @@ function kvSet(key, value) {
     r = new Record($app.findCollectionByNameOrId("kv"));
     r.set("key", key);
   }
-  r.set("value", JSON.stringify(value));
+  r.set("value", key === TOKEN_KEY
+    ? ENCRYPTED_PREFIX + $security.encrypt(JSON.stringify(value), credentialKey())
+    : JSON.stringify(value));
   $app.save(r);
 }
 
@@ -332,6 +382,7 @@ const googleRedirect = () => appUrl() + "/api/crm/google/callback";
 function googleAuthUrl(userId) {
   const clientId = env("GOOGLE_CLIENT_ID", "");
   if (!clientId) throw new BadRequestError("GOOGLE_CLIENT_ID is not set.");
+  credentialKey(); // fail before starting OAuth if encrypted storage is unavailable
   const state = $security.randomString(40);
   kvSet("google:oauth_state", { state, user: userId, exp: Date.now() + 10 * 60 * 1000 });
   return "https://accounts.google.com/o/oauth2/v2/auth?" + form({
@@ -700,12 +751,15 @@ function onTouchCreated(app, touch) {
 }
 
 function status() {
-  const g = kvGet("google:tokens", null);
+  let g = null, credentialError = false;
+  try { g = kvGet("google:tokens", null); }
+  catch (_) { credentialError = true; }
   const l = limits();
   return {
     google: {
       configured: !!env("GOOGLE_CLIENT_ID", ""),
       connected: !!g,
+      credential_error: credentialError,
       email: g ? g.email : "",
       last_sync: kvGet("gmail:last_sync", 0),
     },

@@ -4,6 +4,15 @@ cd /app
 
 DATA_DIR="${DATA_DIR:-/data}"
 ARGS="--dir=$DATA_DIR --migrationsDir=/app/pb_migrations --hooksDir=/app/pb_hooks --publicDir=/app/pb_public"
+ENCRYPTION_ARG=""
+if [ -n "${PB_ENCRYPTION_KEY:-}" ]; then
+  if [ "${#PB_ENCRYPTION_KEY}" -ne 32 ]; then
+    echo "ERROR: PB_ENCRYPTION_KEY must contain 32 ASCII characters." >&2
+    exit 1
+  fi
+  ENCRYPTION_ARG="--encryptionEnv=PB_ENCRYPTION_KEY"
+fi
+ARGS="$ARGS $ENCRYPTION_ARG"
 
 if ! touch "$DATA_DIR/.write-test" 2>/dev/null; then
   echo "ERROR: $DATA_DIR is not writable by uid $(id -u). On QNAP: chown -R $(id -u):$(id -g) <QNAP_DATA_DIR>" >&2
@@ -33,7 +42,7 @@ fi
 # Create/refresh the admin (superuser, /_/) from .env on every start, if provided.
 # pb_hooks mirrors the same credentials into a CRM user for the main sign-in page.
 if [ -n "${PB_ADMIN_EMAIL:-}" ] && [ -n "${PB_ADMIN_PASSWORD:-}" ]; then
-  ./pocketbase superuser upsert "$PB_ADMIN_EMAIL" "$PB_ADMIN_PASSWORD" --dir="$DATA_DIR" >/dev/null
+  ./pocketbase superuser upsert "$PB_ADMIN_EMAIL" "$PB_ADMIN_PASSWORD" --dir="$DATA_DIR" $ENCRYPTION_ARG >/dev/null
 fi
 
 exec ./pocketbase serve --http="0.0.0.0:${PORT:-8080}" --hooksWatch=false --hooksPool="${PB_HOOKS_POOL:-4}" $ARGS

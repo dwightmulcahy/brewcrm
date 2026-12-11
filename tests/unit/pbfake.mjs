@@ -248,6 +248,7 @@ export function defineSchema(app) {
 
 // ---------------------------------------------------------------- runtime
 export function createRuntime({ env = {}, routes = [], stdoutIsFile = false, files = {} } = {}) {
+  if (!Object.prototype.hasOwnProperty.call(env, "CRM_TOKEN_ENCRYPTION_KEY")) env.CRM_TOKEN_ENCRYPTION_KEY = "0123456789abcdef0123456789abcdef";
   const app = defineSchema(createApp());
   const stdout = [];
   const consoleLines = [];
@@ -291,6 +292,18 @@ export function createRuntime({ env = {}, routes = [], stdoutIsFile = false, fil
     $security: {
       randomString: (n) => crypto.randomBytes(n).toString('base64url').slice(0, n),
       sha256: (s) => crypto.createHash('sha256').update(String(s)).digest('hex'),
+      encrypt: (s, key) => {
+        const iv = crypto.randomBytes(12);
+        const cipher = crypto.createCipheriv('aes-256-gcm', Buffer.from(key), iv);
+        const bytes = Buffer.concat([cipher.update(String(s), 'utf8'), cipher.final()]);
+        return Buffer.concat([iv, cipher.getAuthTag(), bytes]).toString('base64');
+      },
+      decrypt: (s, key) => {
+        const bytes = Buffer.from(s, 'base64');
+        const decipher = crypto.createDecipheriv('aes-256-gcm', Buffer.from(key), bytes.subarray(0, 12));
+        decipher.setAuthTag(bytes.subarray(12, 28));
+        return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString('utf8');
+      },
     },
     $dbx: { hashExp: (obj) => ({ hash: obj }) },
     $apis: { requireAuth: () => ({ requireAuth: true }) },
