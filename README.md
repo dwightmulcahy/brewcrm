@@ -197,3 +197,22 @@ Registry: Docker Hub when the `DOCKERHUB_USERNAME` variable and `DOCKERHUB_TOKEN
 ## License
 
 [MIT](LICENSE)
+
+### Pull request coverage
+
+Python, unit JS (hooks, migrations and build scripts), and browser JS each
+require 95% changed line coverage from the PR merge base in addition to
+the existing overall thresholds. Missing source reports fail closed.
+After fetching main and checking out the PR head, run:
+
+```sh
+python -m pytest --cov=scripts --cov=.github/actions/release-notes --cov-report=json
+python scripts/diff_coverage.py python origin/main coverage.json
+npm run test:unit
+python scripts/diff_coverage.py unit origin/main coverage/unit/lcov.info
+npm run test:e2e
+python scripts/diff_coverage.py web origin/main coverage/e2e/lcov.info
+```
+
+CI logs identify uncovered lines. JS uses c8 line records, including
+structural lines. Add instrumentation before introducing unreported sources.
