@@ -324,3 +324,24 @@ test('personal Gmail isolates consent, token encryption, ownership, sync and dis
   call(a,'disconnect');
   assert.equal(call(a,'status').connected,false);
 });
+
+test('revoked personal refresh grant fails closed without exposing Google response or altering another mailbox', () => {
+  const { rt, crm } = gmailRuntime([{
+    method: 'POST', match: 'http://t/token',
+    reply: () => ({ status: 400, json: { error: 'invalid_grant', error_description: 'private provider detail' } }),
+  }]);
+  const user = authUser(rt.app);
+  const key = 'google:tokens:' + user.id;
+  crm.kvSet(key, { refresh_token: 'revoked-token', expires_at: 0 });
+  crm.kvSet('google:tokens', { refresh_token: 'shared-token' });
+  const sync = rt.loadHooks().routes.find(r => r.path === '/api/crm/mailbox').handler;
+  assert.throws(() => sync(requestEvent({ auth: user, body: { action: 'sync' } })), {
+    message: 'Mailbox sync failed. Reconnect Gmail and retry.',
+  });
+  assert.equal(rt.httpCalls.length, 1);
+  assert.equal(new URLSearchParams(rt.httpCalls[0].body).get('refresh_token'), 'revoked-token');
+  assert.equal(crm.kvGet('gmail:last_sync:' + user.id, null), null);
+  assert.equal(crm.kvGet('google:tokens', null).refresh_token, 'shared-token');
+  assert.equal(rt.app.rows('touches').length, 0);
+  assert.doesNotMatch(rt.stdout.join(''), /private provider detail|revoked-token|shared-token/);
+});
