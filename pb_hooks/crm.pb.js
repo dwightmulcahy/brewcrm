@@ -351,3 +351,13 @@ routerAdd("POST", "/api/crm/product-events", e => {
   crm.requireActive(e);
   return e.json(200, require(`${__hooks}/lib/products.js`).event(e.requestInfo().body));
 }, $apis.requireAuth());
+
+routerAdd("POST", "/api/crm/accounts/transfer", e => {
+  const crm = require(`${__hooks}/lib/crm.js`);
+  crm.requireActive(e);
+  const body = e.requestInfo().body;
+  const { transfer } = require(`${__hooks}/lib/transfer.js`);
+  let result;
+  $app.runInTransaction(tx => { result = transfer(tx,e.auth,body); });
+  return e.json(200,result);
+}, $apis.requireAuth());

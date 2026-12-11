@@ -1,0 +1,24 @@
+# Accounts and contacts
+
+A manager or administrator can upload UTF-8 CSV under Accounts. Use
+1–1000 rows per batch (up to one million characters). Map your header
+names to name, area, address, phone, contact, email and contact_phone.
+Use one named contact per row, repeating the account as needed. Quote
+commas and embedded line breaks. Double literal quotes in quoted fields.
+
+Preview shows + for a proposed addition and = for reuse. Names and areas
+match case-insensitively. Ambiguous matches and malformed rows block the
+batch. Contacts match on email or, when absent, name within an account.
+Retrying an identical batch leaves existing records unchanged. Import
+revalidates inside a transaction and rolls back on error.
+
+Export includes all accounts for managers and administrators and owned
+accounts for other CRM users. It ignores list pagination and filters.
+Formula-like values receive a leading apostrophe for spreadsheet safety.
+The file contains customer data. Keep it private.
+
+Merge accounts lists exact name matches and allows manual selection.
+Confirm the survivor carefully. Its populated fields win, notes are joined,
+and conflicting POS or Places IDs block deletion. Contacts, deals, activity,
+product events and lead references move together. Back up first. Use the
+Loyverse search to review name and phone suggestions marked with a check.

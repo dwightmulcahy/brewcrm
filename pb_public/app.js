@@ -7,6 +7,11 @@ pb.autoCancellation(false);
 const spanish = localStorage.getItem("brewcrm.language") === "es";
 const locale = spanish ? "es-CR" : "en-CR";
 const messages = {
+  "Import CSV":"Importar CSV", "Export CSV":"Exportar CSV", "Preview":"Vista previa", "Import":"Importar",
+  "Column mapping":"Asignar columnas", "Invalid rows":"Filas inválidas", "Merge accounts":"Combinar cuentas",
+  "Keep":"Conservar", "Remove duplicate":"Quitar duplicado", "Merge":"Combinar",
+  "Move related records and delete the duplicate?":"¿Mover los registros relacionados y eliminar el duplicado?",
+  "Previous":"Anterior", "Next":"Siguiente", "Mine":"Mis cuentas", "Unassigned":"Sin asignar", "Owner":"Responsable",
   "Products": "Productos", "Add product": "Agregar producto", "Product history": "Historial de productos",
   "Active": "Activo", "Inactive": "Inactivo", "Package": "Presentación", "Source": "Origen",
   "Brewed": "Elaborado", "Resold": "Reventa", "Quote": "Cotización", "Quantity": "Cantidad",
@@ -842,23 +847,36 @@ route("followups", async () => {
 
 // ---------------------------------------------------------------- accounts list
 route("accounts", async (_, qs) => {
+  const manager = ["administrator","manager"].includes(pb.authStore.record.role);
+  let page = 1, generation = 0;
   app.innerHTML = `
     <div class="page-head">
       <div><h1>${tr("Accounts")}</h1><p>Bars, restaurants, hotels and shops you sell to or want to.</p></div>
       <button class="btn btn-primary" id="newAcc" type="button">${tr("New account")}</button>
     </div>
     <div class="toolbar">
+      <button id="exportCsv" class="btn">${tr("Export CSV")}</button>
+      ${manager ? `<button id="importCsv" class="btn">${tr("Import CSV")}</button><button id="duplicates" class="btn">${tr("Merge accounts")}</button>` : ""}
+      <select id="ownerFilter" aria-label="${tr("Owner")}"><option value="">${tr("All accounts")}</option><option value="mine">${tr("Mine")}</option><option value="none">${tr("Unassigned")}</option></select>
       <input id="aq" type="search" placeholder="${tr("Search name, area, address")}" value="${esc(qs.get("q") || "")}" aria-label="${tr("Search accounts")}">
       <select id="at" aria-label="${tr("Type")}"><option value="">${tr("All types")}</option>${ACCOUNT_TYPES.map((t) => `<option>${t}</option>`).join("")}</select>
     </div>
-    <div class="list" id="alist"></div>`;
+    <div class="list" id="alist"></div>
+    <div class="row"><button id="prevPage">${tr("Previous")}</button><span id="pages" aria-live="polite"></span><button id="nextPage">${tr("Next")}</button></div>`;
   const load = async () => {
     const q = $("#aq").value.trim();
     const t = $("#at").value;
     const parts = [];
     if (q) parts.push(pb.filter("(name ~ {:q} || area ~ {:q} || address ~ {:q})", { q }));
     if (t) parts.push(pb.filter("type = {:t}", { t }));
-    const res = await pb.collection("accounts").getList(1, 200, { filter: parts.join(" && "), sort: "name" });
+    const owner = $("#ownerFilter").value;
+    if (owner) parts.push(pb.filter("owner = {:id}",{id:owner === "mine" ? pb.authStore.record.id : ""}));
+    const request = ++generation;
+    const res = await pb.collection("accounts").getList(page,50,{filter:parts.join(" && "),sort:"name,id"});
+    if (request !== generation || !$("#alist")) return;
+    $("#prevPage").disabled = page <= 1;
+    $("#nextPage").disabled = page >= res.totalPages;
+    $("#pages").textContent = page+" / "+Math.max(1,res.totalPages)+" · "+res.totalItems;
     $("#alist").innerHTML = res.items.map((a) => `
       <div class="item">
         <div>
@@ -870,9 +888,69 @@ route("accounts", async (_, qs) => {
       </div>`).join("") || `<div class="empty">${tr("No accounts match. Add one, or convert a lead from the Leads page.")}</div>`;
     $$("[data-log]", $("#alist")).forEach((b) => b.addEventListener("click", () => touchDialog(b.dataset.log, load)));
   };
+  const transfer = body => api("/accounts/transfer",{method:"POST",body});
+  $("#exportCsv").onclick = () => busy($("#exportCsv"),async()=>{
+    const result = await transfer({action:"export"});
+    const link = document.createElement("a");
+    link.download = "accounts.csv";
+    link.href = URL.createObjectURL(new Blob([result.csv],{type:"text/csv;charset=utf-8"}));
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  });
+  if (manager) $("#importCsv").onclick = () => {
+    const columns = ["name","area","address","phone","contact","email","contact_phone"];
+    const dlg = openDialog(`<form class="form"><h2>${tr("Import CSV")}</h2>
+      <input type="file" accept=".csv" required aria-label="CSV">
+      <details><summary>${tr("Column mapping")}</summary>${columns.map(k=>`<label>${k}<input name="${k}" value="${k}"></label>`).join("")}</details>
+      <button type="button" id="preview">${tr("Preview")}</button><pre id="sample" aria-live="polite"></pre>
+      <button type="button" data-close>${tr("Cancel")}</button><button type="submit" disabled>${tr("Import")}</button></form>`,async()=>{
+      await transfer({...pending,action:"import"});
+      await load();
+    });
+    let pending;
+    const submit = $("button[type=submit]",dlg);
+    const form = $("form",dlg);
+    let version = 0;
+    form.oninput = () => { version++; submit.disabled = true; $("#sample",dlg).textContent = ""; };
+    $("#preview",dlg).onclick = () => busy($("#preview",dlg),async()=>{
+      if (!form.reportValidity()) return;
+      const current = version;
+      const csv = await $("input[type=file]",dlg).files[0].text();
+      const data = {csv,mapping:formData(form)};
+      const result = await transfer({...data,action:"preview"});
+      if (version !== current) return;
+      pending = data;
+      $("#sample",dlg).textContent = result.errors.length ? tr("Invalid rows")+" "+result.errors.join(", ") :
+        result.preview.map(r=>[r.create?"+":"=",r.name,r.add?"+":"=",r.contact].join(" ")).join("\n");
+      submit.disabled = !!result.errors.length;
+    });
+  };
+  if (manager) $("#duplicates").onclick = () => busy($("#duplicates"),async()=>{
+    const list = await pb.collection("accounts").getFullList({fields:"id,name,area,phone",sort:"name,id"});
+    const choices = list.map(a=>[a.id,[a.name,a.area,a.phone,a.id].filter(Boolean).join(" · ")]);
+    const seen = new Map(), suggested = [];
+    for (const a of list) {
+      const key = a.name.trim().toLowerCase();
+      if (seen.has(key)) suggested.push(a.name+" · "+seen.get(key)+" / "+a.id);
+      seen.set(key,a.id);
+    }
+    openDialog(`<form class="form"><h2>${tr("Merge accounts")}</h2>
+      <p>${esc(suggested.join(", "))}</p>
+      <label>${tr("Keep")}<select name="into">${options(choices)}</select></label>
+      <label>${tr("Remove duplicate")}<select name="from">${options(choices)}</select></label>
+      <button type="button" data-close>${tr("Cancel")}</button><button type="submit">${tr("Merge")}</button></form>`,async data=>{
+      if (!confirm(tr("Move related records and delete the duplicate?"))) return;
+      await transfer({...data,action:"merge"});
+      await load();
+    });
+  });
+  $("#prevPage").onclick = () => { page--; load(); };
+  $("#nextPage").onclick = () => { page++; load(); };
+  const reset = () => { page = 1; load(); };
+  $("#ownerFilter").onchange = reset;
   let t;
-  $("#aq").addEventListener("input", () => { clearTimeout(t); t = setTimeout(load, 250); });
-  $("#at").addEventListener("change", load);
+  $("#aq").addEventListener("input", () => { clearTimeout(t); generation++; $("#prevPage").disabled = $("#nextPage").disabled = true; t = setTimeout(reset, 250); });
+  $("#at").addEventListener("change", reset);
   $("#newAcc").addEventListener("click", () => accountDialog(null, (rec) => (location.hash = "#/account/" + rec.id)));
   await load();
 });
@@ -1217,8 +1295,10 @@ function posLinkDialog(a, done) {
     </form>`);
   const go = async () => {
     const res = await busy($("#sqgo", dlg), () => api("/pos/customers?q=" + encodeURIComponent($("#sqq", dlg).value)));
+    const match = c => c.label.trim().toLowerCase() === a.name.trim().toLowerCase() || (a.phone.replace(/\D/g,"").length >= 7 && c.phone.replace(/\D/g,"").endsWith(a.phone.replace(/\D/g,"")));
+    res.sort((x,y) => Number(!!match(y)) - Number(!!match(x)));
     $("#sqres", dlg).innerHTML = res.map((c) => `
-      <div class="item"><div><strong>${esc(c.label)}</strong><div class="small muted">${esc([c.code, c.email, c.phone, c.total_visits ? c.total_visits + " visits" : ""].filter(Boolean).join(" · "))}</div></div>
+      <div class="item"><div><strong>${esc(c.label)}</strong> ${match(c) ? "✓" : ""}<div class="small muted">${esc([c.code, c.email, c.phone, c.total_visits ? c.total_visits + " visits" : ""].filter(Boolean).join(" · "))}</div></div>
       <div class="actions"><button type="button" class="btn btn-sm btn-primary" data-sq="${esc(c.id)}">${tr("Link")}</button></div></div>`).join("") || `<div class="empty">No matching customers. Add the customer in Loyverse Back Office → Customers first.</div>`;
     $$("[data-sq]", dlg).forEach((b) => b.addEventListener("click", async () => {
       await busy(b, () => pb.collection("accounts").update(a.id, { pos_customer_id: b.dataset.sq }));

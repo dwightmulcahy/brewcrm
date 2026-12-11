@@ -192,7 +192,7 @@ describe('routes', () => {
     const flagged = authUser(rt.app, { must_change_password: true });
     assert.strictEqual(route('GET', '/api/crm/status').handler(requestEvent({ auth: flagged })).status, 200);
     const guarded = reg.routes.filter((r) => r.path.startsWith('/api/crm/') && !['/api/crm/status', '/api/crm/public-config', '/api/crm/google/callback'].includes(r.path));
-    assert.strictEqual(guarded.length, 14);
+    assert.strictEqual(guarded.length, 15);
     for (const r of guarded) assert.throws(() => r.handler(requestEvent({ auth: flagged })), ForbiddenError, r.path);
   });
 
@@ -475,4 +475,33 @@ test('catalog prices round in minor units and quote snapshots survive edits', ()
   assert.equal(rt.app.rows('product_events')[0].total_minor,303);
   call('products',admin,{...base,id,active:false});
   assert.throws(()=>save({}),BadRequestError);
+});
+
+test('CSV dry run, mapping, duplicates, owner exports, injection and merge guards', () => {
+  const {rt,route} = boot();
+  rt.app.defineCollection('product_events');
+  const admin = authUser(rt.app,{role:'manager'}), rep = authUser(rt.app);
+  const call = (body,auth=admin)=>route('POST','/api/crm/accounts/transfer').handler(requestEvent({auth,body})).body;
+  const input = {csv:'Business,contact,email\r\n"=1, ""Cafe""",Ana,a@x.cr\nBar,,\nBar,,',mapping:{name:'business'}};
+  assert.throws(()=>call({action:'import',...input},rep),ForbiddenError);
+  for (const csv of ['name\n"oops','name\nx"y','name,name\na,b','bad\nb']) assert.throws(()=>call({action:'preview',csv}),BadRequestError);
+  assert.throws(()=>call({action:'bad'}),BadRequestError);
+  assert.throws(()=>call({action:'preview',csv:null}),BadRequestError);
+  assert.deepEqual(call({action:'preview',...input}).preview.map(r=>r.create),[true,true,false]);
+  assert.equal(rt.app.rows('accounts').length,0);
+  assert.throws(()=>call({action:'import',csv:'name,email\nTest,bad'}),BadRequestError);
+  call({action:'import',...input});
+  assert.ok(call({action:'import',...input}).preview.every(r=>!r.create&&!r.add));
+  assert.equal(rt.app.rows('contacts').length,1);
+  assert.match(call({action:'export'}).csv,/"'=1, ""Cafe"""/);
+  assert.doesNotMatch(call({action:'export'},rep).csv,/Cafe/);
+  const [a,b] = rt.app.rows('accounts');
+  const merge = {action:'merge',from:a.id,into:b.id};
+  assert.throws(()=>call({...merge,into:a.id}),BadRequestError);
+  a.pos_customer_id='A'; b.pos_customer_id='B';
+  assert.throws(()=>call(merge),BadRequestError);
+  b.pos_customer_id='';
+  call(merge);
+  assert.equal(rt.app.rows('contacts')[0].account,b.id);
+  assert.equal(rt.app.rows('accounts')[0].pos_customer_id,'A');
 });
