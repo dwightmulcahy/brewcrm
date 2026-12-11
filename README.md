@@ -38,7 +38,7 @@ docker compose up -d --build
 curl http://localhost:8080/health
 ```
 
-Sign in at `http://localhost:8080/` with `PB_ADMIN_EMAIL` / `PB_ADMIN_PASSWORD`. The same credentials open the admin dashboard at `/_/` (type the email in lowercase there). They are re-applied from `.env` on every start, so change the password in `.env`, not in the UI.
+Sign in at `http://localhost:8080/` with `PB_ADMIN_EMAIL` / `PB_ADMIN_PASSWORD`. The same credentials open the admin dashboard at `/_/` (type the email in lowercase there). The PocketBase superuser password is re-applied from `.env` on every start. The mirrored CRM user's password is re-applied only when the configured credentials change; otherwise a password changed in BrewCRM survives restart.
 
 Add salespeople in `/_/` → **Collections → users → New record**. Public sign-up is disabled.
 
