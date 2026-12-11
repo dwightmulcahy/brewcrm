@@ -60,7 +60,8 @@ if (edition === 'offline') {
 Runs on a single computer without Docker.
 
 1. Download PocketBase ${pbVersion} for your OS from
-   https://github.com/pocketbase/pocketbase/releases/tag/v${pbVersion}
+   https://ganigeorgiev.com/pocketbase/pocketbase/releases
+   Select v${pbVersion} and verify the archive using the release checksums.txt.
    and put the \`pocketbase\` (or \`pocketbase.exe\`) binary in this folder.
 2. Optional: create \`.env\` with integration keys (see \`.env.example\` in the repository).
    On Windows, set them as environment variables instead.

@@ -3,9 +3,9 @@
 FROM scratch AS git
 
 FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS build
-# PocketBase is fetched from the official GitHub release and verified against the
+# PocketBase is fetched from the official PocketBase release and verified against the
 # release's checksums.txt. Bump PB_VERSION deliberately (not tracked by Dependabot).
-ARG PB_VERSION=0.40.6
+ARG PB_VERSION=0.43.1
 ARG TARGETARCH
 # Set by the release workflow (tag without "v") and CI; empty = "dev"
 ARG APP_VERSION=
@@ -13,7 +13,7 @@ ARG GIT_SHA=
 WORKDIR /src
 RUN set -eu; \
     arch="${TARGETARCH:-amd64}"; \
-    base="https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}"; \
+    base="https://ganigeorgiev.com/meta/pocketbase/pocketbase/download/v${PB_VERSION}"; \
     zip="pocketbase_${PB_VERSION}_linux_${arch}.zip"; \
     wget -q "${base}/${zip}" "${base}/checksums.txt"; \
     grep " ${zip}\$" checksums.txt > expected.sha256; \
