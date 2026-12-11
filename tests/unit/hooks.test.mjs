@@ -249,13 +249,13 @@ describe('routes', () => {
     const cb = route('GET', '/api/crm/google/callback').handler;
     assert.strictEqual(cb(requestEvent({ query: { error: 'access_denied' } })).redirect, '/#/settings?google=access_denied');
     assert.match(cb(requestEvent({ query: { code: 'C', state: 'bad' } })).redirect, /^\/#\/settings\?google=Invalid%20or%20expired/);
-    crm.googleAuthUrl('u');
+    crm.googleAuthUrl(me.id);
     const ok = cb(requestEvent({ query: { code: 'C', state: crm.kvGet('google:oauth_state', {}).state } }));
     assert.strictEqual(ok.redirect, '/#/settings?google=connected');
     assert.ok(url.searchParams.get('state'));
     // the initial sync fails (contacts exist, no messages route) and is logged, not fatal
     rt.app.save(new Record(rt.app.findCollectionByNameOrId('contacts'), { email: 'a@bar.cr', account: 'x' }));
-    crm.googleAuthUrl('u');
+    crm.googleAuthUrl(me.id);
     const ok2 = cb(requestEvent({ query: { code: 'C', state: crm.kvGet('google:oauth_state', {}).state } }));
     assert.strictEqual(ok2.redirect, '/#/settings?google=connected');
     assert.strictEqual(JSON.parse(rt.stdout.find((l) => l.includes('initial gmail sync failed'))).level, 'ERROR');
@@ -264,7 +264,8 @@ describe('routes', () => {
     assert.strictEqual(crm.kvGet('google:tokens', null), null);
     assert.deepEqual(route('POST', '/api/crm/sync/gmail').handler(requestEvent({ auth: me })).body, { skipped: 'gmail not connected' });
     const plainErr = boot(env);
-    plainErr.crm.kvSet('google:oauth_state', { state: 's', exp: Date.now() + 1e5 });
+    const plainAdmin = authUser(plainErr.rt.app, { role: 'administrator' });
+    plainErr.crm.kvSet('google:oauth_state', { state: 's', user: plainAdmin.id, collection: 'users', exp: Date.now() + 1e5 });
     const r = plainErr.route('GET', '/api/crm/google/callback').handler(requestEvent({ query: { code: 'C', state: 's' } }));
     assert.match(r.redirect, /google=Could%20not%20reach/);
   });

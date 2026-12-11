@@ -189,7 +189,7 @@ routerAdd("GET", "/api/crm/google/auth-url", (e) => {
   const crm = require(`${__hooks}/lib/crm.js`);
   crm.requireActive(e);
   crm.requireAdministrator(e);
-  return e.json(200, { url: crm.googleAuthUrl(e.auth.id) });
+  return e.json(200, { url: crm.googleAuthUrl(e.auth.id, e.auth.collection().name) });
 }, $apis.requireAuth());
 
 // Browser redirect target from Google (no PB auth header available here; protected by one-time state)
@@ -210,6 +210,7 @@ routerAdd("POST", "/api/crm/google/disconnect", (e) => {
   const crm = require(`${__hooks}/lib/crm.js`);
   crm.requireActive(e);
   crm.requireAdministrator(e);
+  crm.kvDel("google:oauth_state"); // revoke an outstanding authorization attempt
   crm.kvDel("google:tokens");
   crm.kvDel("gmail:last_sync");
   return e.json(200, { ok: true });
