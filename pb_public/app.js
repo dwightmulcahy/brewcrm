@@ -4,16 +4,223 @@
 const pb = new PocketBase(window.location.origin);
 pb.autoCancellation(false);
 
+const spanish = localStorage.getItem("brewcrm.language") === "es";
+const locale = spanish ? "es-CR" : "en-CR";
+const messages = {
+  "About": "Acerca de",
+  "Email": "Correo electrónico",
+  "Password": "Contraseña",
+  "Sign in": "Iniciar sesión",
+  "Sign in with the account your admin created.": "Inicia sesión con la cuenta creada por tu administrador.",
+  "Forgot password?": "¿Olvidaste tu contraseña?",
+  "New password": "Nueva contraseña",
+  "Confirm new password": "Confirmar nueva contraseña",
+  "The passwords don't match.": "Las contraseñas no coinciden.",
+  "Choose your password": "Elige tu contraseña",
+  "Temporary password": "Contraseña temporal",
+  "Save password": "Guardar contraseña",
+  "Sign out": "Cerrar sesión",
+  "Forgot password": "Recuperar contraseña",
+  "Back to sign in": "Volver al inicio de sesión",
+  "Email me a reset link": "Enviar enlace de recuperación",
+  "Check your email": "Revisa tu correo",
+  "Choose a new password": "Elige una contraseña nueva",
+  "Save new password": "Guardar nueva contraseña",
+  "Password saved": "Contraseña guardada",
+  "Sign in with your new password.": "Inicia sesión con tu nueva contraseña.",
+  "Sales dashboard": "Panel de ventas",
+  "Account filter": "Filtrar por cuenta",
+  "All accounts": "Todas las cuentas",
+  "POS from": "Ventas desde",
+  "POS through": "Ventas hasta",
+  "Monthly POS sales after refunds": "Ventas mensuales netas del punto de venta",
+  "Net purchases": "Compras netas",
+  "Follow up today or overdue": "Seguimientos de hoy y vencidos",
+  "Dormant accounts": "Cuentas inactivas",
+  "Estimated monthly pipeline": "Estimación mensual de oportunidades",
+  "Current stage · value · average age": "Etapa actual · valor · antigüedad media",
+  "Pipeline": "Oportunidades",
+  "Show lost": "Mostrar perdidas",
+  "New deal": "Nueva oportunidad",
+  "No deals here.": "Sin oportunidades.",
+  "Follow-ups": "Seguimientos",
+  "Due now and over the next 7 days.": "Pendientes y próximos 7 días.",
+  "Call": "Llamar",
+  "Log activity": "Registrar actividad",
+  "Going quiet": "Sin actividad reciente",
+  "No activity logged in 3 weeks.": "Sin actividad registrada en 3 semanas.",
+  "Every account has recent activity.": "Todas las cuentas tienen actividad reciente.",
+  "Accounts": "Cuentas",
+  "New account": "Nueva cuenta",
+  "All types": "Todos los tipos",
+  "Edit": "Editar",
+  "Details": "Detalles",
+  "Address": "Dirección",
+  "Map": "Mapa",
+  "Phone": "Teléfono",
+  "Website": "Sitio web",
+  "Orders (12 mo)": "Pedidos (12 meses)",
+  "Unlink": "Desvincular",
+  "Link customer": "Vincular cliente",
+  "Contacts": "Contactos",
+  "Add contact": "Agregar contacto",
+  "Deals": "Oportunidades",
+  "Add deal": "Agregar oportunidad",
+  "No deals yet.": "Aún no hay oportunidades.",
+  "Activity": "Actividad",
+  "Open in Gmail": "Abrir en Gmail",
+  "Delete": "Eliminar",
+  "No activity yet. Log your first visit, call or tasting.": "Registra tu primera visita, llamada o degustación.",
+  "Account": "Cuenta",
+  "Type": "Tipo",
+  "Direction": "Dirección",
+  "We reached out": "Iniciamos el contacto",
+  "They reached out": "Nos contactaron",
+  "When": "Cuándo",
+  "Contact": "Contacto",
+  "Deal": "Oportunidad",
+  "What happened": "Qué pasó",
+  "Next follow-up": "Próximo seguimiento",
+  "Cancel": "Cancelar",
+  "Save activity": "Guardar actividad",
+  "Name": "Nombre",
+  "Area (canton / town)": "Zona (cantón o localidad)",
+  "Notes": "Notas",
+  "Delete account": "Eliminar cuenta",
+  "Role": "Cargo",
+  "WhatsApp (if different)": "WhatsApp (si es distinto)",
+  "Main contact": "Contacto principal",
+  "Save contact": "Guardar contacto",
+  "Title": "Título",
+  "Stage": "Etapa",
+  "Est. liters per month": "Litros estimados por mes",
+  "Next step": "Próximo paso",
+  "Lost reason": "Motivo de pérdida",
+  "Save deal": "Guardar oportunidad",
+  "Link Loyverse customer": "Vincular cliente de Loyverse",
+  "Search": "Buscar",
+  "Search to see matches.": "Busca para ver coincidencias.",
+  "Link": "Vincular",
+  "Leads": "Prospectos",
+  "What": "Qué",
+  "Where": "Dónde",
+  "Search Google Maps": "Buscar en Google Maps",
+  "Load 20 more": "Cargar 20 más",
+  "Open account": "Abrir cuenta",
+  "Get phone": "Obtener teléfono",
+  "Dismiss": "Descartar",
+  "Add as account": "Agregar como cuenta",
+  "Restore": "Restaurar",
+  "Settings": "Configuración",
+  "Sync now": "Sincronizar ahora",
+  "Disconnect": "Desconectar",
+  "Connect Gmail": "Conectar Gmail",
+  "Google Maps lead search": "Búsqueda de prospectos en Google Maps",
+  "Configured.": "Configurado.",
+  "Your password": "Tu contraseña",
+  "Current password": "Contraseña actual",
+  "Change password": "Cambiar contraseña",
+  "Password reset emails": "Correos de recuperación",
+  "Users and backups": "Usuarios y copias de seguridad",
+  "Loading…": "Cargando…",
+  "Could not load this page": "No se pudo cargar la página",
+  "Back to pipeline": "Volver a oportunidades",
+  "Close": "Cerrar",
+  "Copy details": "Copiar detalles",
+  "Report a problem": "Informar de un problema",
+  "Show": "Mostrar",
+  "Hide": "Ocultar",
+  "Filter pipeline": "Filtrar oportunidades",
+  "Filter by account or area": "Filtrar por cuenta o zona",
+  "Search accounts": "Buscar cuentas",
+  "Search name, area, address": "Buscar nombre, zona o dirección",
+  "Filter leads": "Filtrar prospectos",
+  "Filter by name, area or type": "Filtrar por nombre, zona o tipo",
+  "Prospect": "Prospecto",
+  "Contacted": "Contactado",
+  "Sampling": "Degustación",
+  "Proposal": "Propuesta",
+  "First order": "Primer pedido",
+  "Recurring": "Recurrente",
+  "Dormant": "Inactivo",
+  "Lost": "Perdida",
+  "Visit": "Visita",
+  "Tasting": "Degustación",
+  "Event": "Evento",
+  "Order": "Pedido",
+  "Other": "Otro",
+  "Account created": "Cuenta creada",
+  "Account deleted": "Cuenta eliminada",
+  "Activity deleted": "Actividad eliminada",
+  "Activity saved": "Actividad guardada",
+  "Contact deleted": "Contacto eliminado",
+  "Contact saved": "Contacto guardado",
+  "Deal saved": "Oportunidad guardada",
+  "Deal deleted": "Oportunidad eliminada",
+  "Password changed": "Contraseña cambiada",
+  "A letter": "Una letra",
+  "A number": "Un número",
+  "Doesn't contain your email name": "No contiene el nombre de tu correo",
+  "No POS sales in this period.": "Sin ventas en este período.",
+  "No purchases": "Sin compras",
+  "Nothing due": "Nada pendiente",
+  "None": "Ninguna",
+  "Choose a start date on or before the end date.": "Elige una fecha inicial anterior o igual a la final.",
+  "Edit account": "Editar cuenta",
+  "Save changes": "Guardar cambios",
+  "Create account": "Crear cuenta",
+  "Account saved": "Cuenta guardada",
+  "Edit deal": "Editar oportunidad",
+  "Edit contact": "Editar contacto",
+  "Delete this deal?": "¿Eliminar esta oportunidad?",
+  "Delete this activity?": "¿Eliminar esta actividad?",
+  "Delete this contact?": "¿Eliminar este contacto?",
+  "Disconnect Gmail?": "¿Desconectar Gmail?",
+  "Add an account first.": "Agrega una cuenta primero.",
+  "Too many sign-in attempts. Wait a minute and try again.": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
+  "This reset link has expired or was already used. Request a new one.": "El enlace caducó o ya se usó. Solicita otro.",
+  "Change your temporary password first.": "Primero cambia la contraseña temporal.",
+  "Administrator access required.": "Se requiere acceso de administrador.",
+  "Wrong email or password. The admin account from PB_ADMIN_EMAIL works here and at": "Correo o contraseña incorrectos. La cuenta de PB_ADMIN_EMAIL funciona aquí y en",
+  "Password reset emails aren't set up on this BrewCRM yet. Ask your admin to set a temporary password for you in the admin dashboard. You'll choose your own when you sign in.": "El correo de recuperación no está configurado. Pide una contraseña temporal al administrador y cámbiala al iniciar sesión.",
+  "Enter your email. If it belongs to a BrewCRM account, we'll send a link to choose a new password.": "Escribe tu correo. Si existe la cuenta, enviaremos un enlace para cambiar la contraseña.",
+  "No accounts match. Add one, or convert a lead from the Leads page.": "No hay coincidencias. Agrega una cuenta o convierte un prospecto.",
+  "Conversion": "Conversión",
+  "Win rate": "Tasa de éxito",
+  "Moved to": "Se movió a",
+  "unknown": "sin datos",
+  " days": " días",
+  " · completed visits: ": " · visitas completadas: ",
+  "order": "pedido",
+  "orders": "pedidos",
+  "Password needs: ": "La contraseña requiere: ",
+  "In 2 days": "En 2 días",
+  "In a week": "En una semana",
+  "In 2 weeks": "En 2 semanas",
+  "In a month": "En un mes"
+};
+const tr = key => spanish && Object.hasOwn(messages, key) ? messages[key] : key;
+document.documentElement.lang = locale;
+for (const item of document.querySelectorAll("#nav a, #quickLog, #topbar [data-about]")) item.textContent = tr(item.textContent);
+const lang = document.getElementById("language");
+lang.value = spanish ? "es" : "en";
+lang.onchange = () => {
+  localStorage.setItem("brewcrm.language", lang.value);
+  location.reload();
+};
+
 const STAGES = [
   ["prospect", "Prospect"], ["contacted", "Contacted"], ["sampling", "Sampling"], ["proposal", "Proposal"],
   ["first_order", "First order"], ["recurring", "Recurring"], ["dormant", "Dormant"], ["lost", "Lost"],
 ];
 const DARK_STAGES = new Set(["first_order", "recurring", "proposal"]);
+for (const row of STAGES) row[1] = tr(row[1]);
 const STAGE_LABEL = Object.fromEntries(STAGES);
 const TOUCH_TYPES = [
   ["visit", "Visit"], ["call", "Call"], ["whatsapp", "WhatsApp"], ["email", "Email"],
   ["tasting", "Tasting"], ["event", "Event"], ["order", "Order"], ["other", "Other"],
 ];
+for (const row of TOUCH_TYPES) row[1] = tr(row[1]);
 const TOUCH_LABEL = Object.fromEntries(TOUCH_TYPES);
 const ACCOUNT_TYPES = ["bar", "restaurant", "hotel", "cafe", "retail", "supermarket", "event", "distributor", "other"];
 const LEAD_PRESETS = ["bar", "restaurante", "hotel", "licorera", "cervecería artesanal", "pub", "gastropub", "minisúper"];
@@ -26,11 +233,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const toDate = (s) => (s ? new Date(String(s).replace(" ", "T")) : null);
-const fmtDate = (s) => { const d = toDate(s); return d ? d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: d.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined }) : ""; };
-const fmtDateTime = (s) => { const d = toDate(s); return d ? d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; };
+const fmtDate = (s) => { const d = toDate(s); return d ? d.toLocaleDateString(locale, { day: "numeric", month: "short", year: d.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined }) : ""; };
+const fmtDateTime = (s) => { const d = toDate(s); return d ? d.toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; };
 const fmtMoney = (n) => {
   if (n === null || n === undefined || n === "") return "";
-  try { return new Intl.NumberFormat(undefined, { style: "currency", currency: STATUS.currency || "CRC", maximumFractionDigits: 0 }).format(n); }
+  try { return new Intl.NumberFormat(locale, { style: "currency", currencyDisplay: "code", currency: STATUS.currency || "CRC", maximumFractionDigits: 2 }).format(n); }
   catch (_) { return String(n); }
 };
 const isOverdue = (s) => { const d = toDate(s); if (!d) return false; const end = new Date(); end.setHours(23, 59, 59, 999); return d <= end; };
@@ -53,7 +260,7 @@ function errMsg(e) {
   if (d && typeof d === "object" && Object.keys(d).length) {
     return Object.entries(d).map(([k, v]) => `${k}: ${v.message || v}`).join("; ");
   }
-  return e?.response?.message || e?.message || String(e);
+  return tr(e?.response?.message || e?.message || String(e));
 }
 
 async function busy(btn, fn) {
@@ -118,11 +325,11 @@ async function render() {
   $("#topbar").hidden = false;
   $$("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.route === name));
   const fn = routes[name] || routes.pipeline;
-  app.innerHTML = `<p class="muted">Loading…</p>`;
+  app.innerHTML = `<p class="muted">${tr("Loading…")}</p>`;
   try { await fn(id, new URLSearchParams(query || "")); }
   catch (e) {
     if (e?.status === 401) { pb.authStore.clear(); return render(); }
-    app.innerHTML = `<div class="panel"><h2>Could not load this page</h2><p>${esc(errMsg(e))}</p><a class="btn" href="#/pipeline">Back to pipeline</a></div>`;
+    app.innerHTML = `<div class="panel"><h2>${tr("Could not load this page")}</h2><p>${esc(errMsg(e))}</p><a class="btn" href="#/pipeline">${tr("Back to pipeline")}</a></div>`;
   }
 }
 window.addEventListener("hashchange", render);
@@ -166,10 +373,10 @@ async function openAbout() {
       <h2><img src="logo-mark.svg" alt="" width="28" height="35"> BrewCRM</h2>
       <dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${k === "Commit" ? `<a href="${REPO_URL}/commit/${esc(v)}" target="_blank" rel="noopener"><code>${esc(v)}</code></a>` : esc(v)}</dd>`).join("")}</dl>
       ${signedIn ? "" : `<p class="muted small">Sign in to see build and server details.</p>`}
-      <p class="about-links"><a href="${notes}" target="_blank" rel="noopener">${info.version === "dev" ? "Recent changes" : "Release notes"}</a> · <a href="${REPO_URL}/issues/new" target="_blank" rel="noopener">Report a problem</a></p>
+      <p class="about-links"><a href="${notes}" target="_blank" rel="noopener">${info.version === "dev" ? "Recent changes" : "Release notes"}</a> · <a href="${REPO_URL}/issues/new" target="_blank" rel="noopener">${tr("Report a problem")}</a></p>
       <div class="dlg-actions">
-        <button type="button" class="btn" data-copy>Copy details</button>
-        <button type="button" class="btn btn-primary" data-close>Close</button>
+        <button type="button" class="btn" data-copy>${tr("Copy details")}</button>
+        <button type="button" class="btn btn-primary" data-close>${tr("Close")}</button>
       </div>
     </div>`);
   $("[data-copy]", dlg).addEventListener("click", async () => {
@@ -184,13 +391,13 @@ fetch("version.json", { cache: "no-store" })
 function renderLogin() {
   app.innerHTML = `
     <form class="login form" id="loginForm">
-      <h1>BrewCRM <button type="button" class="build-version" data-build-version data-whats-new hidden></button> <button type="button" class="whats-new-link" data-about hidden>About</button></h1>
-      <p class="muted">Sign in with the account your admin created.</p>
-      <label>Email<input name="email" type="email" autocomplete="username" required></label>
-      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-      <p id="loginErr" class="due small" hidden style="margin:0">Wrong email or password. The admin account from PB_ADMIN_EMAIL works here and at <a href="/_/">/_/</a>.</p>
-      <button class="btn btn-primary" type="submit">Sign in</button>
-      <a class="small" href="#/forgot">Forgot password?</a>
+      <h1>BrewCRM <button type="button" class="build-version" data-build-version data-whats-new hidden></button> <button type="button" class="whats-new-link" data-about hidden>${tr("About")}</button></h1>
+      <p class="muted">${tr("Sign in with the account your admin created.")}</p>
+      <label>${tr("Email")}<input name="email" type="email" autocomplete="username" required></label>
+      <label>${tr("Password")}<input name="password" type="password" autocomplete="current-password" required></label>
+      <p id="loginErr" class="due small" hidden style="margin:0">${tr("Wrong email or password. The admin account from PB_ADMIN_EMAIL works here and at")} <a href="/_/">/_/</a>.</p>
+      <button class="btn btn-primary" type="submit">${tr("Sign in")}</button>
+      <a class="small" href="#/forgot">${tr("Forgot password?")}</a>
     </form>`;
   showBuildVersion();
   $("#loginForm").addEventListener("submit", async (ev) => {
@@ -200,7 +407,7 @@ function renderLogin() {
       await busy($("button", ev.target), () => pb.collection("users").authWithPassword(f.email.toLowerCase(), f.password));
     } catch (e) {
       const err = $("#loginErr");
-      if (e?.status === 429) err.textContent = "Too many sign-in attempts. Wait a minute and try again.";
+      if (e?.status === 429) err.textContent = tr("Too many sign-in attempts. Wait a minute and try again.");
       err.hidden = false;
       return;
     }
@@ -219,21 +426,21 @@ function passwordChecks(pw, email) {
   const n = Array.from(pw).length;
   const local = String(email || "").toLowerCase().split("@")[0];
   return [
-    [`At least ${PUBLIC.password_min} characters`, n >= PUBLIC.password_min],
-    ["A letter", /[A-Za-z\u00C0-\u024F]/.test(pw)],
-    ["A number", /[0-9]/.test(pw)],
-    [`A symbol, or ${PUBLIC.password_long}+ characters`, n >= PUBLIC.password_long || /[^A-Za-z0-9\u00C0-\u024F\s]/.test(pw)],
-    ["Doesn't contain your email name", !(local.length >= 4 && pw.toLowerCase().includes(local))],
+    [spanish ? `Al menos ${PUBLIC.password_min} caracteres` : `At least ${PUBLIC.password_min} characters`, n >= PUBLIC.password_min],
+    [tr("A letter"), /[A-Za-z\u00C0-\u024F]/.test(pw)],
+    [tr("A number"), /[0-9]/.test(pw)],
+    [spanish ? `Un símbolo o ${PUBLIC.password_long} caracteres o más` : `A symbol, or ${PUBLIC.password_long}+ characters`, n >= PUBLIC.password_long || /[^A-Za-z0-9\u00C0-\u024F\s]/.test(pw)],
+    [tr("Doesn't contain your email name"), !(local.length >= 4 && pw.toLowerCase().includes(local))],
   ];
 }
 
 // New + confirm inputs with a live checklist; returns a validator for submit
 function newPasswordFields(form, email) {
   const html = `
-    <label>New password<input name="password" type="password" autocomplete="new-password" required data-pw-new></label>
+    <label>${tr("New password")}<input name="password" type="password" autocomplete="new-password" required data-pw-new></label>
     <ul class="pw-rules" data-pw-rules aria-live="polite"></ul>
-    <label>Confirm new password<input name="passwordConfirm" type="password" autocomplete="new-password" required data-pw-confirm></label>
-    <p class="due small" data-pw-mismatch hidden style="margin:0">The passwords don't match.</p>`;
+    <label>${tr("Confirm new password")}<input name="passwordConfirm" type="password" autocomplete="new-password" required data-pw-confirm></label>
+    <p class="due small" data-pw-mismatch hidden style="margin:0">${tr("The passwords don't match.")}</p>`;
   const wire = () => {
     const pw = $("[data-pw-new]", form), confirm = $("[data-pw-confirm]", form), list = $("[data-pw-rules]", form), mismatch = $("[data-pw-mismatch]", form);
     const draw = () => {
@@ -243,7 +450,7 @@ function newPasswordFields(form, email) {
     pw.addEventListener("input", draw); confirm.addEventListener("input", draw); draw();
     return () => {
       const failed = passwordChecks(pw.value, email).filter(([, ok]) => !ok);
-      if (failed.length) { toast("Password needs: " + failed.map(([l]) => l.toLowerCase()).join(", "), true); pw.focus(); return false; }
+      if (failed.length) { toast(tr("Password needs: ") + failed.map(([l]) => l.toLowerCase()).join(", "), true); pw.focus(); return false; }
       if (pw.value !== confirm.value) { mismatch.hidden = false; confirm.focus(); return false; }
       return true;
     };
@@ -266,12 +473,12 @@ function renderForcedChange() {
   const fields = newPasswordFields(null, email);
   app.innerHTML = `
     <form class="login form" id="forceForm">
-      <h1>Choose your password</h1>
+      <h1>${tr("Choose your password")}</h1>
       <p class="muted">You signed in with a temporary password from your admin. Pick your own to continue.</p>
-      <label>Temporary password<input name="oldPassword" type="password" autocomplete="current-password" required></label>
+      <label>${tr("Temporary password")}<input name="oldPassword" type="password" autocomplete="current-password" required></label>
       ${fields.html}
-      <button class="btn btn-primary" type="submit">Save password</button>
-      <button class="btn" type="button" id="forceOut">Sign out</button>
+      <button class="btn btn-primary" type="submit">${tr("Save password")}</button>
+      <button class="btn" type="button" id="forceOut">${tr("Sign out")}</button>
     </form>`;
   const form = $("#forceForm");
   const valid = newPasswordFields(form, email).wire();
@@ -281,7 +488,7 @@ function renderForcedChange() {
     if (!valid()) return;
     const f = formData(form);
     try { await busy($("button[type=submit]", form), () => changeOwnPassword(f.oldPassword, f.password)); } catch (_) { return; }
-    toast("Password saved");
+    toast(tr("Password saved"));
     await loadStatus();
     location.hash = "#/pipeline";
     render();
@@ -293,19 +500,19 @@ async function renderForgot() {
   if (!PUBLIC.password_reset) {
     app.innerHTML = `
       <div class="login form">
-        <h1>Forgot password</h1>
-        <p>Password reset emails aren't set up on this BrewCRM yet. Ask your admin to set a temporary password for you in the admin dashboard. You'll choose your own when you sign in.</p>
-        <a class="btn" href="#/">Back to sign in</a>
+        <h1>${tr("Forgot password")}</h1>
+        <p>${tr("Password reset emails aren't set up on this BrewCRM yet. Ask your admin to set a temporary password for you in the admin dashboard. You'll choose your own when you sign in.")}</p>
+        <a class="btn" href="#/">${tr("Back to sign in")}</a>
       </div>`;
     return;
   }
   app.innerHTML = `
     <form class="login form" id="forgotForm">
-      <h1>Forgot password</h1>
-      <p class="muted">Enter your email. If it belongs to a BrewCRM account, we'll send a link to choose a new password.</p>
-      <label>Email<input name="email" type="email" autocomplete="username" required></label>
-      <button class="btn btn-primary" type="submit">Email me a reset link</button>
-      <a class="small" href="#/">Back to sign in</a>
+      <h1>${tr("Forgot password")}</h1>
+      <p class="muted">${tr("Enter your email. If it belongs to a BrewCRM account, we'll send a link to choose a new password.")}</p>
+      <label>${tr("Email")}<input name="email" type="email" autocomplete="username" required></label>
+      <button class="btn btn-primary" type="submit">${tr("Email me a reset link")}</button>
+      <a class="small" href="#/">${tr("Back to sign in")}</a>
     </form>`;
   $("#forgotForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -315,9 +522,9 @@ async function renderForgot() {
     } catch (e) { if (e?.status !== 429) return; }
     app.innerHTML = `
       <div class="login form">
-        <h1>Check your email</h1>
+        <h1>${tr("Check your email")}</h1>
         <p>If <strong>${esc(f.email)}</strong> has a BrewCRM account, a reset link is on its way. It works for 30 minutes.</p>
-        <a class="btn" href="#/">Back to sign in</a>
+        <a class="btn" href="#/">${tr("Back to sign in")}</a>
       </div>`;
   });
 }
@@ -329,10 +536,10 @@ function renderReset(token) {
   const fields = newPasswordFields(null, email);
   app.innerHTML = `
     <form class="login form" id="resetForm">
-      <h1>Choose a new password</h1>
+      <h1>${tr("Choose a new password")}</h1>
       ${email ? `<p class="muted">For ${esc(email)}</p>` : ""}
       ${fields.html}
-      <button class="btn btn-primary" type="submit">Save new password</button>
+      <button class="btn btn-primary" type="submit">${tr("Save new password")}</button>
     </form>`;
   const form = $("#resetForm");
   const valid = newPasswordFields(form, email).wire();
@@ -343,15 +550,15 @@ function renderReset(token) {
     try {
       await busy($("button", form), () => pb.collection("users").confirmPasswordReset(token, f.password, f.passwordConfirm));
     } catch (e) {
-      if (/token/i.test(errMsg(e))) toast("This reset link has expired or was already used. Request a new one.", true);
+      if (/token/i.test(errMsg(e))) toast(tr("This reset link has expired or was already used. Request a new one."), true);
       return;
     }
     pb.authStore.clear();
     app.innerHTML = `
       <div class="login form">
-        <h1>Password saved</h1>
-        <p>Sign in with your new password.</p>
-        <a class="btn btn-primary" href="#/">Sign in</a>
+        <h1>${tr("Password saved")}</h1>
+        <p>${tr("Sign in with your new password.")}</p>
+        <a class="btn btn-primary" href="#/">${tr("Sign in")}</a>
       </div>`;
   });
 }
@@ -367,17 +574,17 @@ route("sales", async () => {
     pb.collection("deals").getFullList({ fields: "account,stage,value,stage_changed_at,stage_history,next_followup_at" }),
     pb.collection("touches").getFullList({ filter: "type = 'order'", fields: "account,external_id,occurred_at,amount" }),
   ]);
-  app.innerHTML = `<h1>Sales dashboard</h1><div class="sales-grid">
-    <label>Account filter<select id="customer"><option value="">All accounts</option>${accounts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
-    <label>POS from<input id="since" type="date"></label><label>POS through<input id="until" type="date"></label>
+  app.innerHTML = `<h1>${tr("Sales dashboard")}</h1><div class="sales-grid">
+    <label>${tr("Account filter")}<select id="customer"><option value="">${tr("All accounts")}</option>${accounts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
+    <label>${tr("POS from")}<input id="since" type="date"></label><label>${tr("POS through")}<input id="until" type="date"></label>
     </div><div id="metrics" aria-live="polite"></div>`;
-  const money = cents => (cents / 100).toFixed(2) + " " + esc(STATUS.currency);
+  const money = cents => (cents / 100).toLocaleString(locale, {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " " + esc(STATUS.currency);
   const link = a => `<a href="#/account/${a.id}">${esc(a.name)}</a>`;
   const draw = () => {
     const id = $("#customer").value, from = $("#since").value, end = $("#until").value;
     const view = $("#metrics");
     if (from && end && from > end) {
-      view.textContent = "Choose a start date on or before the end date.";
+      view.textContent = tr("Choose a start date on or before the end date.");
       return;
     }
     const customers = accounts.filter(a => !id || a.id === id);
@@ -399,26 +606,26 @@ route("sales", async () => {
     const peak = Math.max(1, ...Array.from(months.values(), r => Math.abs(r.net)));
     const bars = [...months.keys()].sort().map(month => {
       const { net, count } = months.get(month);
-      const label = `${month} · ${count} ${count === 1 ? "order" : "orders"} · ${money(net)}`;
+      const label = `${month} · ${count} ${count === 1 ? tr("order") : tr("orders")} · ${money(net)}`;
       return `<div class="sale-bar" tabindex="0" title="${label}">${label}<div><i style="width:${100 * Math.abs(net) / peak}%;background:${net < 0 ? "#b34737" : "#16766a"}"></i></div></div>`;
     });
     const history = pipeline.flatMap(d => JSON.parse(d.stage_history || "[]"));
     const stages = STAGES.map(([key, label]) => {
       const group = pipeline.filter(d => d.stage === key);
       const days = group.filter(d => d.stage_changed_at).map(d => Math.max(0, Math.floor((Date.now() - toDate(d.stage_changed_at)) / 86400000)));
-      const avg = days.length ? Math.round(days.reduce((a,b) => a+b, 0) / days.length) + " days" : "unknown";
+      const avg = days.length ? Math.round(days.reduce((a,b) => a+b, 0) / days.length) + tr(" days") : tr("unknown");
       const past = history.filter(h => h.stage === key && h.entered);
       const elapsed = past.reduce((n,h) => n + (toDate(h.exited) - toDate(h.entered)), 0);
-      const duration = past.length ? " · completed visits: " + (elapsed / past.length / 86400000).toFixed(1) + " days" : "";
+      const duration = past.length ? tr(" · completed visits: ") + (elapsed / past.length / 86400000).toFixed(1) + tr(" days") : "";
       return `<p>${label} (${group.length}) · ${money(group.reduce((n,d) => n + Math.round(d.value * 100), 0))} · ${avg}${duration}</p>`;
     });
     const due = customers.filter(a => isOverdue(a.next_followup_at) || pipeline.some(d => d.account === a.id && d.stage !== "lost" && isOverdue(d.next_followup_at)));
     const dormant = customers.filter(a => a.last_order_at && Date.now() - toDate(a.last_order_at) >= STATUS.dormant_days * 86400000);
-    view.innerHTML = `<section class="panel"><h2>Monthly POS sales after refunds</h2>${bars.join("") || "No POS sales in this period."}</section>
-      <div class="sales-grid"><section class="panel"><h2>Net purchases</h2>${customers.filter(a => buyers.has(a.id)).map(a => `<p>${link(a)} · ${money(buyers.get(a.id))}</p>`).join("") || "No purchases"}</section>
-      <section class="panel"><h2>Follow up today or overdue</h2>${due.map(link).join("<br>") || "Nothing due"}<h2>Dormant accounts</h2>${dormant.map(link).join("<br>") || "None"}</section>
-      <section class="panel"><h2>Estimated monthly pipeline</h2><p>Conversion ${pipeline.length ? Math.round(100*wins/pipeline.length)+"%" : "—"} · Win rate ${closed ? Math.round(100*wins/closed)+"%" : "—"}</p>
-      <p>Current stage · value · average age</p>${stages.join("")}</section></div>`;
+    view.innerHTML = `<section class="panel"><h2>${tr("Monthly POS sales after refunds")}</h2>${bars.join("") || tr("No POS sales in this period.")}</section>
+      <div class="sales-grid"><section class="panel"><h2>${tr("Net purchases")}</h2>${customers.filter(a => buyers.has(a.id)).map(a => `<p>${link(a)} · ${money(buyers.get(a.id))}</p>`).join("") || tr("No purchases")}</section>
+      <section class="panel"><h2>${tr("Follow up today or overdue")}</h2>${due.map(link).join("<br>") || tr("Nothing due")}<h2>${tr("Dormant accounts")}</h2>${dormant.map(link).join("<br>") || tr("None")}</section>
+      <section class="panel"><h2>${tr("Estimated monthly pipeline")}</h2><p>${tr("Conversion")} ${pipeline.length ? Math.round(100*wins/pipeline.length)+"%" : "—"} · ${tr("Win rate")} ${closed ? Math.round(100*wins/closed)+"%" : "—"}</p>
+      <p>${tr("Current stage · value · average age")}</p>${stages.join("")}</section></div>`;
   };
   for (const el of $$(".sales-grid select, .sales-grid input")) el.onchange = draw;
   draw();
@@ -428,11 +635,11 @@ route("pipeline", async () => {
   const deals = await pb.collection("deals").getFullList({ expand: "account", sort: "next_followup_at,-updated" });
   app.innerHTML = `
     <div class="page-head">
-      <div><h1>Pipeline</h1><p>Drag a card to move it, or change its stage on the card.</p></div>
+      <div><h1>${tr("Pipeline")}</h1><p>Drag a card to move it, or change its stage on the card.</p></div>
       <div class="row">
-        <input id="pf" type="search" placeholder="Filter by account or area" aria-label="Filter pipeline" style="width:240px">
-        <label class="row small" style="display:flex"><input type="checkbox" id="showLost" style="width:auto;min-height:0"> Show lost</label>
-        <button class="btn" id="newDeal" type="button">New deal</button>
+        <input id="pf" type="search" placeholder="${tr("Filter by account or area")}" aria-label="${tr("Filter pipeline")}" style="width:240px">
+        <label class="row small" style="display:flex"><input type="checkbox" id="showLost" style="width:auto;min-height:0"> ${tr("Show lost")}</label>
+        <button class="btn" id="newDeal" type="button">${tr("New deal")}</button>
       </div>
     </div>
     <div class="board-wrap"><div class="board" id="board"></div></div>`;
@@ -460,7 +667,7 @@ route("pipeline", async () => {
                 ${d.next_followup_at ? `<div class="sub ${isOverdue(d.next_followup_at) ? "due" : ""}">Follow up ${esc(fmtDate(d.next_followup_at))}</div>` : ""}
                 ${d.next_step ? `<div class="sub">Next: ${esc(d.next_step)}</div>` : ""}
                 <select aria-label="Stage for ${esc(d.expand?.account?.name || "")}" data-stage-select="${d.id}">${options(STAGES, d.stage)}</select>
-              </article>`).join("") || `<p class="muted small" style="padding:4px">No deals here.</p>`}
+              </article>`).join("") || `<p class="muted small" style="padding:4px">${tr("No deals here.")}</p>`}
           </div>
         </section>`;
     }).join("");
@@ -477,7 +684,7 @@ route("pipeline", async () => {
     }
     const prev = d.stage;
     d.stage = stage; draw();
-    try { await pb.collection("deals").update(id, { stage, ...extra }); toast(`Moved to ${STAGE_LABEL[stage]}`); }
+    try { await pb.collection("deals").update(id, { stage, ...extra }); toast(`${tr("Moved to")} ${STAGE_LABEL[stage]}`); }
     catch (e) { d.stage = prev; draw(); toast(errMsg(e), true); }
   };
 
@@ -556,7 +763,7 @@ route("followups", async () => {
   });
 
   app.innerHTML = `
-    <div class="page-head"><div><h1>Follow-ups</h1><p>Due now and over the next 7 days.</p></div></div>
+    <div class="page-head"><div><h1>${tr("Follow-ups")}</h1><p>${tr("Due now and over the next 7 days.")}</p></div></div>
     <div class="list">
       ${rows.map((r) => `
         <div class="item">
@@ -566,19 +773,19 @@ route("followups", async () => {
             ${r.deal ? `<div class="small"><span class="stage-pill" style="${stageStyle(r.deal.stage)}">${STAGE_LABEL[r.deal.stage]}</span> ${esc(r.deal.next_step || r.deal.title || "")}</div>` : ""}
           </div>
           <div class="actions">
-            ${r.account.phone ? `<a class="btn btn-sm" href="tel:${esc(r.account.phone)}">Call</a>` : ""}
-            <button class="btn btn-sm btn-primary" data-log="${r.account.id}">Log activity</button>
+            ${r.account.phone ? `<a class="btn btn-sm" href="tel:${esc(r.account.phone)}">${tr("Call")}</a>` : ""}
+            <button class="btn btn-sm btn-primary" data-log="${r.account.id}">${tr("Log activity")}</button>
           </div>
         </div>`).join("") || `<div class="empty">Nothing due this week. Log an activity with a follow-up date to schedule one.</div>`}
     </div>
-    <h2 style="margin:28px 0 10px">Going quiet</h2>
-    <p class="muted" style="margin-top:-6px">No activity logged in 3 weeks.</p>
+    <h2 style="margin:28px 0 10px">${tr("Going quiet")}</h2>
+    <p class="muted" style="margin-top:-6px">${tr("No activity logged in 3 weeks.")}</p>
     <div class="list">
       ${stale.items.map((a) => `
         <div class="item">
           <div><a class="title" href="#/account/${a.id}">${esc(a.name)}</a><div class="small muted">Last activity ${esc(fmtDate(a.last_touch_at))}${a.area ? " · " + esc(a.area) : ""}</div></div>
-          <div class="actions"><button class="btn btn-sm" data-log="${a.id}">Log activity</button></div>
-        </div>`).join("") || `<div class="empty">Every account has recent activity.</div>`}
+          <div class="actions"><button class="btn btn-sm" data-log="${a.id}">${tr("Log activity")}</button></div>
+        </div>`).join("") || `<div class="empty">${tr("Every account has recent activity.")}</div>`}
     </div>`;
   $$("[data-log]").forEach((b) => b.addEventListener("click", () => touchDialog(b.dataset.log, render)));
 });
@@ -587,12 +794,12 @@ route("followups", async () => {
 route("accounts", async (_, qs) => {
   app.innerHTML = `
     <div class="page-head">
-      <div><h1>Accounts</h1><p>Bars, restaurants, hotels and shops you sell to or want to.</p></div>
-      <button class="btn btn-primary" id="newAcc" type="button">New account</button>
+      <div><h1>${tr("Accounts")}</h1><p>Bars, restaurants, hotels and shops you sell to or want to.</p></div>
+      <button class="btn btn-primary" id="newAcc" type="button">${tr("New account")}</button>
     </div>
     <div class="toolbar">
-      <input id="aq" type="search" placeholder="Search name, area, address" value="${esc(qs.get("q") || "")}" aria-label="Search accounts">
-      <select id="at" aria-label="Type"><option value="">All types</option>${ACCOUNT_TYPES.map((t) => `<option>${t}</option>`).join("")}</select>
+      <input id="aq" type="search" placeholder="${tr("Search name, area, address")}" value="${esc(qs.get("q") || "")}" aria-label="${tr("Search accounts")}">
+      <select id="at" aria-label="${tr("Type")}"><option value="">${tr("All types")}</option>${ACCOUNT_TYPES.map((t) => `<option>${t}</option>`).join("")}</select>
     </div>
     <div class="list" id="alist"></div>`;
   const load = async () => {
@@ -609,8 +816,8 @@ route("accounts", async (_, qs) => {
           <div class="small muted">${esc([a.type, a.area].filter(Boolean).join(" · "))}</div>
           <div class="small muted">${a.last_touch_at ? "Last activity " + esc(fmtDate(a.last_touch_at)) : "No activity yet"}${a.order_count ? ` · ${a.order_count} orders, last ${esc(fmtDate(a.last_order_at))}` : ""}</div>
         </div>
-        <div class="actions"><button class="btn btn-sm" data-log="${a.id}">Log activity</button></div>
-      </div>`).join("") || `<div class="empty">No accounts match. Add one, or convert a lead from the Leads page.</div>`;
+        <div class="actions"><button class="btn btn-sm" data-log="${a.id}">${tr("Log activity")}</button></div>
+      </div>`).join("") || `<div class="empty">${tr("No accounts match. Add one, or convert a lead from the Leads page.")}</div>`;
     $$("[data-log]", $("#alist")).forEach((b) => b.addEventListener("click", () => touchDialog(b.dataset.log, load)));
   };
   let t;
@@ -636,30 +843,30 @@ route("account", async (id) => {
         <p>${esc([a.type, a.area].filter(Boolean).join(" · "))}${a.next_followup_at ? ` · <span class="${isOverdue(a.next_followup_at) ? "due" : ""}">Follow up ${esc(fmtDateTime(a.next_followup_at))}</span>` : ""}</p>
       </div>
       <div class="row">
-        <button class="btn" id="editAcc">Edit</button>
-        <button class="btn btn-primary" id="logHere">Log activity</button>
+        <button class="btn" id="editAcc">${tr("Edit")}</button>
+        <button class="btn btn-primary" id="logHere">${tr("Log activity")}</button>
       </div>
     </div>
     <div class="detail">
       <aside>
         <section class="panel">
-          <h3>Details</h3>
+          <h3>${tr("Details")}</h3>
           <dl class="kv">
-            ${a.address ? `<dt>Address</dt><dd>${esc(a.address)}${a.maps_url ? ` <a href="${esc(a.maps_url)}" target="_blank" rel="noopener">Map</a>` : ""}</dd>` : ""}
-            ${a.phone ? `<dt>Phone</dt><dd><a href="tel:${esc(a.phone)}">${esc(a.phone)}</a> · <a href="${esc(waLink(a.phone))}" target="_blank" rel="noopener">WhatsApp</a></dd>` : ""}
-            ${a.website ? `<dt>Website</dt><dd><a href="${esc(a.website)}" target="_blank" rel="noopener">${esc(a.website.replace(/^https?:\/\//, ""))}</a></dd>` : ""}
-            <dt>Orders (12 mo)</dt><dd>${a.order_count ? `${a.order_count} · ${esc(fmtMoney(a.order_total))} · last ${esc(fmtDate(a.last_order_at))}` : "None recorded"}</dd>
-            <dt>Loyverse</dt><dd>${a.pos_customer_id ? `Linked <button class="btn btn-sm" id="unlinkSq">Unlink</button>` : `<button class="btn btn-sm" id="linkSq">Link customer</button>`}</dd>
+            ${a.address ? `<dt>${tr("Address")}</dt><dd>${esc(a.address)}${a.maps_url ? ` <a href="${esc(a.maps_url)}" target="_blank" rel="noopener">${tr("Map")}</a>` : ""}</dd>` : ""}
+            ${a.phone ? `<dt>${tr("Phone")}</dt><dd><a href="tel:${esc(a.phone)}">${esc(a.phone)}</a> · <a href="${esc(waLink(a.phone))}" target="_blank" rel="noopener">WhatsApp</a></dd>` : ""}
+            ${a.website ? `<dt>${tr("Website")}</dt><dd><a href="${esc(a.website)}" target="_blank" rel="noopener">${esc(a.website.replace(/^https?:\/\//, ""))}</a></dd>` : ""}
+            <dt>${tr("Orders (12 mo)")}</dt><dd>${a.order_count ? `${a.order_count} · ${esc(fmtMoney(a.order_total))} · last ${esc(fmtDate(a.last_order_at))}` : "None recorded"}</dd>
+            <dt>Loyverse</dt><dd>${a.pos_customer_id ? `Linked <button class="btn btn-sm" id="unlinkSq">${tr("Unlink")}</button>` : `<button class="btn btn-sm" id="linkSq">${tr("Link customer")}</button>`}</dd>
           </dl>
           ${a.notes ? `<p style="white-space:pre-wrap;margin:12px 0 0">${esc(a.notes)}</p>` : ""}
         </section>
         <section class="panel">
-          <div class="row" style="justify-content:space-between"><h3>Contacts</h3><button class="btn btn-sm" id="addContact">Add contact</button></div>
+          <div class="row" style="justify-content:space-between"><h3>${tr("Contacts")}</h3><button class="btn btn-sm" id="addContact">${tr("Add contact")}</button></div>
           ${contacts.map((c) => `
             <div class="contact">
               <div class="row" style="justify-content:space-between">
                 <strong>${esc(c.name)}${c.is_primary ? " ★" : ""}</strong>
-                <span class="row"><button class="btn btn-sm" data-edit-contact="${c.id}">Edit</button></span>
+                <span class="row"><button class="btn btn-sm" data-edit-contact="${c.id}">${tr("Edit")}</button></span>
               </div>
               ${c.role ? `<div class="small muted">${esc(c.role)}</div>` : ""}
               <div class="small">
@@ -670,20 +877,20 @@ route("account", async (id) => {
             </div>`).join("") || `<p class="muted small">Add a contact with an email address so Gmail threads are logged here automatically.</p>`}
         </section>
         <section class="panel">
-          <div class="row" style="justify-content:space-between"><h3>Deals</h3><button class="btn btn-sm" id="addDeal">Add deal</button></div>
+          <div class="row" style="justify-content:space-between"><h3>${tr("Deals")}</h3><button class="btn btn-sm" id="addDeal">${tr("Add deal")}</button></div>
           ${deals.map((d) => `
             <div class="contact">
               <div class="row" style="justify-content:space-between">
                 <span><span class="stage-pill" style="${stageStyle(d.stage)}">${STAGE_LABEL[d.stage]}</span> ${esc(d.title || "")}</span>
-                <button class="btn btn-sm" data-edit-deal="${d.id}">Edit</button>
+                <button class="btn btn-sm" data-edit-deal="${d.id}">${tr("Edit")}</button>
               </div>
               <div class="small muted">${[d.value ? fmtMoney(d.value) : "", d.est_liters_month ? d.est_liters_month + " L/mo" : "", d.next_step ? "Next: " + d.next_step : ""].filter(Boolean).map(esc).join(" · ")}</div>
               ${d.stage === "lost" && d.lost_reason ? `<div class="small muted">Lost: ${esc(d.lost_reason)}</div>` : ""}
-            </div>`).join("") || `<p class="muted small">No deals yet.</p>`}
+            </div>`).join("") || `<p class="muted small">${tr("No deals yet.")}</p>`}
         </section>
       </aside>
       <section class="panel">
-        <h3>Activity</h3>
+        <h3>${tr("Activity")}</h3>
         <ul class="timeline">
           ${touches.items.map((t) => `
             <li>
@@ -693,11 +900,11 @@ route("account", async (id) => {
                 <div style="white-space:pre-wrap">${t.type === "order" && t.amount ? "<strong>" + esc(fmtMoney(t.amount)) + "</strong> " : ""}${esc(t.summary || "")}</div>
                 ${t.next_followup_at ? `<div class="small muted">Follow-up set for ${esc(fmtDateTime(t.next_followup_at))}</div>` : ""}
                 <div class="row small">
-                  ${t.link ? `<a href="${esc(t.link)}" target="_blank" rel="noopener">Open in Gmail</a>` : ""}
-                  ${t.source === "manual" ? `<button class="btn btn-sm btn-danger" data-del-touch="${t.id}">Delete</button>` : ""}
+                  ${t.link ? `<a href="${esc(t.link)}" target="_blank" rel="noopener">${tr("Open in Gmail")}</a>` : ""}
+                  ${t.source === "manual" ? `<button class="btn btn-sm btn-danger" data-del-touch="${t.id}">${tr("Delete")}</button>` : ""}
                 </div>
               </div>
-            </li>`).join("") || `<li><div></div><div class="muted">No activity yet. Log your first visit, call or tasting.</div></li>`}
+            </li>`).join("") || `<li><div></div><div class="muted">${tr("No activity yet. Log your first visit, call or tasting.")}</div></li>`}
         </ul>
       </section>
     </div>`;
@@ -710,9 +917,9 @@ route("account", async (id) => {
   $("#addDeal").addEventListener("click", () => dealDialog(id, null, reload));
   $$("[data-edit-deal]").forEach((b) => b.addEventListener("click", () => dealDialog(id, deals.find((d) => d.id === b.dataset.editDeal), reload)));
   $$("[data-del-touch]").forEach((b) => b.addEventListener("click", async () => {
-    if (!confirm("Delete this activity?")) return;
+    if (!confirm(tr("Delete this activity?"))) return;
     await busy(b, () => pb.collection("touches").delete(b.dataset.delTouch));
-    toast("Activity deleted"); reload();
+    toast(tr("Activity deleted")); reload();
   }));
   const link = $("#linkSq");
   if (link) link.addEventListener("click", () => posLinkDialog(a, reload));
@@ -726,8 +933,8 @@ async function touchDialog(accountId, done) {
   let contacts = [], deals = [];
   if (!accountId) {
     const accts = await pb.collection("accounts").getFullList({ sort: "name", fields: "id,name,area" });
-    if (!accts.length) return toast("Add an account first.", true);
-    accountPicker = `<label>Account<select name="account" id="tAcc" required>${accts.map((a) => `<option value="${a.id}">${esc(a.name)}${a.area ? " — " + esc(a.area) : ""}</option>`).join("")}</select></label>`;
+    if (!accts.length) return toast(tr("Add an account first."), true);
+    accountPicker = `<label>${tr("Account")}<select name="account" id="tAcc" required>${accts.map((a) => `<option value="${a.id}">${esc(a.name)}${a.area ? " — " + esc(a.area) : ""}</option>`).join("")}</select></label>`;
     accountId = accts[0].id;
   }
   const loadRefs = async (aid) => {
@@ -744,28 +951,28 @@ async function touchDialog(accountId, done) {
   const o = refOpts();
   const dlg = openDialog(`
     <form class="form">
-      <h2>Log activity</h2>
+      <h2>${tr("Log activity")}</h2>
       ${accountPicker}
       <div class="grid-3">
-        <label>Type<select name="type">${options(TOUCH_TYPES, "visit")}</select></label>
-        <label>Direction<select name="direction"><option value="out">We reached out</option><option value="in">They reached out</option></select></label>
-        <label>When<input type="datetime-local" name="occurred_at" value="${toLocalInput()}"></label>
+        <label>${tr("Type")}<select name="type">${options(TOUCH_TYPES, "visit")}</select></label>
+        <label>${tr("Direction")}<select name="direction"><option value="out">${tr("We reached out")}</option><option value="in">${tr("They reached out")}</option></select></label>
+        <label>${tr("When")}<input type="datetime-local" name="occurred_at" value="${toLocalInput()}"></label>
       </div>
       <div class="grid-2">
-        <label>Contact<select name="contact" id="tContact">${o.c}</select></label>
-        <label>Deal<select name="deal" id="tDeal">${o.d}</select></label>
+        <label>${tr("Contact")}<select name="contact" id="tContact">${o.c}</select></label>
+        <label>${tr("Deal")}<select name="deal" id="tDeal">${o.d}</select></label>
       </div>
-      <label>What happened<textarea name="summary" placeholder="Met the owner, left samples of the IPA, wants a quote for 2 taps"></textarea></label>
-      <label>Next follow-up<input type="datetime-local" name="next_followup_at"></label>
+      <label>${tr("What happened")}<textarea name="summary" placeholder="Met the owner, left samples of the IPA, wants a quote for 2 taps"></textarea></label>
+      <label>${tr("Next follow-up")}<input type="datetime-local" name="next_followup_at"></label>
       <div class="chips" aria-label="Quick follow-up">
-        ${[[2, "In 2 days"], [7, "In a week"], [14, "In 2 weeks"], [30, "In a month"]].map(([n, l]) => `<button type="button" class="chip" data-fu="${n}">${l}</button>`).join("")}
+        ${[[2, tr("In 2 days")], [7, tr("In a week")], [14, tr("In 2 weeks")], [30, tr("In a month")]].map(([n, l]) => `<button type="button" class="chip" data-fu="${n}">${l}</button>`).join("")}
       </div>
-      <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary" type="submit">Save activity</button></div>
+      <div class="dlg-actions"><button type="button" class="btn" data-close>${tr("Cancel")}</button><button class="btn btn-primary" type="submit">${tr("Save activity")}</button></div>
     </form>`, async (data) => {
     if (!accountPicker) data.account = accountId;
     for (const k of ["contact", "deal", "next_followup_at"]) if (!data[k]) delete data[k];
     await pb.collection("touches").create(data);
-    toast("Activity saved");
+    toast(tr("Activity saved"));
     done && done();
   });
   $$("[data-fu]", dlg).forEach((b) => b.addEventListener("click", () => {
@@ -785,34 +992,34 @@ function accountDialog(a, done) {
   a = a || {};
   openDialog(`
     <form class="form">
-      <h2>${a.id ? "Edit account" : "New account"}</h2>
-      <label>Name<input name="name" required value="${esc(a.name)}"></label>
+      <h2>${a.id ? tr("Edit account") : tr("New account")}</h2>
+      <label>${tr("Name")}<input name="name" required value="${esc(a.name)}"></label>
       <div class="grid-2">
-        <label>Type<select name="type">${options(ACCOUNT_TYPES.map((t) => [t, t]), a.type || "bar")}</select></label>
-        <label>Area (canton / town)<input name="area" value="${esc(a.area)}"></label>
+        <label>${tr("Type")}<select name="type">${options(ACCOUNT_TYPES.map((t) => [t, t]), a.type || "bar")}</select></label>
+        <label>${tr("Area (canton / town)")}<input name="area" value="${esc(a.area)}"></label>
       </div>
-      <label>Address<input name="address" value="${esc(a.address)}"></label>
+      <label>${tr("Address")}<input name="address" value="${esc(a.address)}"></label>
       <div class="grid-2">
-        <label>Phone<input name="phone" type="tel" value="${esc(a.phone)}"></label>
-        <label>Website<input name="website" value="${esc(a.website)}"></label>
+        <label>${tr("Phone")}<input name="phone" type="tel" value="${esc(a.phone)}"></label>
+        <label>${tr("Website")}<input name="website" value="${esc(a.website)}"></label>
       </div>
-      <label>Notes<textarea name="notes">${esc(a.notes)}</textarea></label>
+      <label>${tr("Notes")}<textarea name="notes">${esc(a.notes)}</textarea></label>
       <div class="dlg-actions">
-        ${a.id ? `<button type="button" class="btn btn-danger" id="delAcc" style="margin-right:auto">Delete account</button>` : ""}
-        <button type="button" class="btn" data-close>Cancel</button>
-        <button class="btn btn-primary" type="submit">${a.id ? "Save changes" : "Create account"}</button>
+        ${a.id ? `<button type="button" class="btn btn-danger" id="delAcc" style="margin-right:auto">${tr("Delete account")}</button>` : ""}
+        <button type="button" class="btn" data-close>${tr("Cancel")}</button>
+        <button class="btn btn-primary" type="submit">${a.id ? tr("Save changes") : tr("Create account")}</button>
       </div>
     </form>`, async (data) => {
     const rec = a.id ? await pb.collection("accounts").update(a.id, data) : await pb.collection("accounts").create(data);
     if (!a.id) await pb.collection("deals").create({ account: rec.id, title: "Draft placement", stage: "prospect" });
-    toast(a.id ? "Account saved" : "Account created");
+    toast(a.id ? tr("Account saved") : tr("Account created"));
     done && done(rec);
   });
   const del = $("#delAcc");
   if (del) del.addEventListener("click", async () => {
     if (!confirm(`Delete ${a.name} with its contacts, deals and activity? This cannot be undone.`)) return;
     await busy(del, () => pb.collection("accounts").delete(a.id));
-    $("#dlg").close(); toast("Account deleted"); location.hash = "#/accounts";
+    $("#dlg").close(); toast(tr("Account deleted")); location.hash = "#/accounts";
   });
 }
 
@@ -820,32 +1027,32 @@ function contactDialog(accountId, c, done) {
   c = c || {};
   openDialog(`
     <form class="form">
-      <h2>${c.id ? "Edit contact" : "Add contact"}</h2>
+      <h2>${c.id ? tr("Edit contact") : tr("Add contact")}</h2>
       <div class="grid-2">
-        <label>Name<input name="name" required value="${esc(c.name)}"></label>
-        <label>Role<input name="role" placeholder="Owner, bar manager…" value="${esc(c.role)}"></label>
+        <label>${tr("Name")}<input name="name" required value="${esc(c.name)}"></label>
+        <label>${tr("Role")}<input name="role" placeholder="Owner, bar manager…" value="${esc(c.role)}"></label>
       </div>
-      <label>Email<input name="email" type="email" value="${esc(c.email)}"></label>
+      <label>${tr("Email")}<input name="email" type="email" value="${esc(c.email)}"></label>
       <div class="grid-2">
-        <label>Phone<input name="phone" type="tel" value="${esc(c.phone)}"></label>
-        <label>WhatsApp (if different)<input name="whatsapp" type="tel" value="${esc(c.whatsapp)}"></label>
+        <label>${tr("Phone")}<input name="phone" type="tel" value="${esc(c.phone)}"></label>
+        <label>${tr("WhatsApp (if different)")}<input name="whatsapp" type="tel" value="${esc(c.whatsapp)}"></label>
       </div>
-      <label class="row" style="display:flex"><input type="checkbox" name="is_primary" ${c.is_primary ? "checked" : ""} style="width:auto;min-height:0"> Main contact</label>
+      <label class="row" style="display:flex"><input type="checkbox" name="is_primary" ${c.is_primary ? "checked" : ""} style="width:auto;min-height:0"> ${tr("Main contact")}</label>
       <div class="dlg-actions">
-        ${c.id ? `<button type="button" class="btn btn-danger" id="delC" style="margin-right:auto">Delete</button>` : ""}
-        <button type="button" class="btn" data-close>Cancel</button>
-        <button class="btn btn-primary" type="submit">Save contact</button>
+        ${c.id ? `<button type="button" class="btn btn-danger" id="delC" style="margin-right:auto">${tr("Delete")}</button>` : ""}
+        <button type="button" class="btn" data-close>${tr("Cancel")}</button>
+        <button class="btn btn-primary" type="submit">${tr("Save contact")}</button>
       </div>
     </form>`, async (data) => {
     data.account = accountId;
     if (c.id) await pb.collection("contacts").update(c.id, data); else await pb.collection("contacts").create(data);
-    toast("Contact saved"); done && done();
+    toast(tr("Contact saved")); done && done();
   });
   const del = $("#delC");
   if (del) del.addEventListener("click", async () => {
-    if (!confirm("Delete this contact?")) return;
+    if (!confirm(tr("Delete this contact?"))) return;
     await busy(del, () => pb.collection("contacts").delete(c.id));
-    $("#dlg").close(); toast("Contact deleted"); done && done();
+    $("#dlg").close(); toast(tr("Contact deleted")); done && done();
   });
 }
 
@@ -854,56 +1061,56 @@ async function dealDialog(accountId, d, done) {
   let picker = "";
   if (!accountId) {
     const accts = await pb.collection("accounts").getFullList({ sort: "name", fields: "id,name" });
-    if (!accts.length) return toast("Add an account first.", true);
-    picker = `<label>Account<select name="account">${accts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>`;
+    if (!accts.length) return toast(tr("Add an account first."), true);
+    picker = `<label>${tr("Account")}<select name="account">${accts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>`;
   }
   openDialog(`
     <form class="form">
-      <h2>${d.id ? "Edit deal" : "New deal"}</h2>
+      <h2>${d.id ? tr("Edit deal") : tr("New deal")}</h2>
       ${picker}
       <div class="grid-2">
-        <label>Title<input name="title" placeholder="2 taps, seasonal rotation" value="${esc(d.title)}"></label>
-        <label>Stage<select name="stage">${options(STAGES, d.stage || "prospect")}</select></label>
+        <label>${tr("Title")}<input name="title" placeholder="2 taps, seasonal rotation" value="${esc(d.title)}"></label>
+        <label>${tr("Stage")}<select name="stage">${options(STAGES, d.stage || "prospect")}</select></label>
       </div>
       <div class="grid-2">
         <label>Value per month (${esc(STATUS.currency || "CRC")})<input name="value" type="number" min="0" step="any" value="${d.value ?? ""}"></label>
-        <label>Est. liters per month<input name="est_liters_month" type="number" min="0" step="any" value="${d.est_liters_month ?? ""}"></label>
+        <label>${tr("Est. liters per month")}<input name="est_liters_month" type="number" min="0" step="any" value="${d.est_liters_month ?? ""}"></label>
       </div>
-      <label>Next step<input name="next_step" value="${esc(d.next_step)}"></label>
-      <label>Next follow-up<input type="datetime-local" name="next_followup_at" value="${d.next_followup_at ? toLocalInput(d.next_followup_at) : ""}"></label>
-      <label>Lost reason<input name="lost_reason" value="${esc(d.lost_reason)}"></label>
+      <label>${tr("Next step")}<input name="next_step" value="${esc(d.next_step)}"></label>
+      <label>${tr("Next follow-up")}<input type="datetime-local" name="next_followup_at" value="${d.next_followup_at ? toLocalInput(d.next_followup_at) : ""}"></label>
+      <label>${tr("Lost reason")}<input name="lost_reason" value="${esc(d.lost_reason)}"></label>
       <div class="dlg-actions">
-        ${d.id ? `<button type="button" class="btn btn-danger" id="delD" style="margin-right:auto">Delete</button>` : ""}
-        <button type="button" class="btn" data-close>Cancel</button>
-        <button class="btn btn-primary" type="submit">Save deal</button>
+        ${d.id ? `<button type="button" class="btn btn-danger" id="delD" style="margin-right:auto">${tr("Delete")}</button>` : ""}
+        <button type="button" class="btn" data-close>${tr("Cancel")}</button>
+        <button class="btn btn-primary" type="submit">${tr("Save deal")}</button>
       </div>
     </form>`, async (data) => {
     if (accountId) data.account = accountId;
     if (d.id) await pb.collection("deals").update(d.id, data); else await pb.collection("deals").create(data);
-    toast("Deal saved"); done && done();
+    toast(tr("Deal saved")); done && done();
   });
   const del = $("#delD");
   if (del) del.addEventListener("click", async () => {
-    if (!confirm("Delete this deal?")) return;
+    if (!confirm(tr("Delete this deal?"))) return;
     await busy(del, () => pb.collection("deals").delete(d.id));
-    $("#dlg").close(); toast("Deal deleted"); done && done();
+    $("#dlg").close(); toast(tr("Deal deleted")); done && done();
   });
 }
 
 function posLinkDialog(a, done) {
   const dlg = openDialog(`
     <form class="form">
-      <h2>Link Loyverse customer</h2>
+      <h2>${tr("Link Loyverse customer")}</h2>
       <p class="muted" style="margin:0">Receipts in Loyverse with this customer attached will update order history and move the deal stage.</p>
-      <div class="row"><input id="sqq" placeholder="Search by name, email, phone or code" value="${esc(a.name)}" style="flex:1"><button type="button" class="btn" id="sqgo">Search</button></div>
-      <div class="list" id="sqres"><div class="empty">Search to see matches.</div></div>
-      <div class="dlg-actions"><button type="button" class="btn" data-close>Close</button></div>
+      <div class="row"><input id="sqq" placeholder="Search by name, email, phone or code" value="${esc(a.name)}" style="flex:1"><button type="button" class="btn" id="sqgo">${tr("Search")}</button></div>
+      <div class="list" id="sqres"><div class="empty">${tr("Search to see matches.")}</div></div>
+      <div class="dlg-actions"><button type="button" class="btn" data-close>${tr("Close")}</button></div>
     </form>`);
   const go = async () => {
     const res = await busy($("#sqgo", dlg), () => api("/pos/customers?q=" + encodeURIComponent($("#sqq", dlg).value)));
     $("#sqres", dlg).innerHTML = res.map((c) => `
       <div class="item"><div><strong>${esc(c.label)}</strong><div class="small muted">${esc([c.code, c.email, c.phone, c.total_visits ? c.total_visits + " visits" : ""].filter(Boolean).join(" · "))}</div></div>
-      <div class="actions"><button type="button" class="btn btn-sm btn-primary" data-sq="${esc(c.id)}">Link</button></div></div>`).join("") || `<div class="empty">No matching customers. Add the customer in Loyverse Back Office → Customers first.</div>`;
+      <div class="actions"><button type="button" class="btn btn-sm btn-primary" data-sq="${esc(c.id)}">${tr("Link")}</button></div></div>`).join("") || `<div class="empty">No matching customers. Add the customer in Loyverse Back Office → Customers first.</div>`;
     $$("[data-sq]", dlg).forEach((b) => b.addEventListener("click", async () => {
       await busy(b, () => pb.collection("accounts").update(a.id, { pos_customer_id: b.dataset.sq }));
       dlg.close(); toast("Loyverse customer linked. Importing receipts…");
@@ -922,19 +1129,19 @@ route("leads", async (_, qs) => {
   const status = qs.get("status") || "new";
   app.innerHTML = `
     <div class="page-head">
-      <div><h1>Leads</h1><p>Find bars, restaurants and shops near you on Google Maps, then turn the good ones into accounts.</p></div>
+      <div><h1>${tr("Leads")}</h1><p>Find bars, restaurants and shops near you on Google Maps, then turn the good ones into accounts.</p></div>
     </div>
     <section class="panel" style="margin-bottom:16px">
       ${p.configured ? "" : envWarning(["GOOGLE_PLACES_API_KEY"], "search Google Maps for leads")}
       <form id="lsForm" class="form">
         <div class="grid-2">
-          <label>What<input id="lsWhat" placeholder="bar, restaurante, licorera…" required></label>
-          <label>Where<input id="lsWhere" placeholder="Escazú, Heredia, Tamarindo…"></label>
+          <label>${tr("What")}<input id="lsWhat" placeholder="bar, restaurante, licorera…" required></label>
+          <label>${tr("Where")}<input id="lsWhere" placeholder="Escazú, Heredia, Tamarindo…"></label>
         </div>
         <div class="chips">${LEAD_PRESETS.map((t) => `<button type="button" class="chip" data-preset="${esc(t)}">${esc(t)}</button>`).join("")}</div>
         <div class="row">
-          <button class="btn btn-primary" type="submit">Search Google Maps</button>
-          <button class="btn" type="button" id="lsMore" hidden>Load 20 more</button>
+          <button class="btn btn-primary" type="submit">${tr("Search Google Maps")}</button>
+          <button class="btn" type="button" id="lsMore" hidden>${tr("Load 20 more")}</button>
           <span class="small muted" id="lsUsage" style="margin-left:auto">${p.search_used ?? 0} of ${p.search_limit ?? "—"} searches used in ${esc(p.month || "")}</span>
         </div>
         <div class="meter" aria-hidden="true"><span id="lsMeter" style="width:${Math.min(100, ((p.search_used || 0) / (p.search_limit || 1)) * 100)}%"></span></div>
@@ -942,7 +1149,7 @@ route("leads", async (_, qs) => {
     </section>
     <div class="toolbar">
       <select id="lStatus" aria-label="Lead status">${options([["new", "New"], ["converted", "Converted"], ["dismissed", "Dismissed"]], status)}</select>
-      <input id="lFilter" type="search" placeholder="Filter by name, area or type" aria-label="Filter leads">
+      <input id="lFilter" type="search" placeholder="${tr("Filter by name, area or type")}" aria-label="${tr("Filter leads")}">
     </div>
     <div class="list" id="llist"></div>`;
 
@@ -959,18 +1166,18 @@ route("leads", async (_, qs) => {
           <strong>${esc(l.name)}</strong> <span class="small muted">${esc((l.primary_type || "").replace(/_/g, " "))}</span>
           <div class="small muted">${esc(l.address)}</div>
           <div class="small row">
-            ${l.maps_url ? `<a href="${esc(l.maps_url)}" target="_blank" rel="noopener">Map</a>` : ""}
+            ${l.maps_url ? `<a href="${esc(l.maps_url)}" target="_blank" rel="noopener">${tr("Map")}</a>` : ""}
             ${l.phone ? `<a href="tel:${esc(l.phone)}">${esc(l.phone)}</a> <a href="${esc(waLink(l.phone))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
-            ${l.website ? `<a href="${esc(l.website)}" target="_blank" rel="noopener">Website</a>` : ""}
-            ${l.account ? `<a href="#/account/${l.account}">Open account</a>` : ""}
+            ${l.website ? `<a href="${esc(l.website)}" target="_blank" rel="noopener">${tr("Website")}</a>` : ""}
+            ${l.account ? `<a href="#/account/${l.account}">${tr("Open account")}</a>` : ""}
           </div>
         </div>
         <div class="actions">
           ${l.status === "new" ? `
-            ${!l.phone && !l.website ? `<button class="btn btn-sm" data-enrich="${l.id}" title="Uses 1 of ${p.details_limit} monthly detail lookups">Get phone</button>` : ""}
-            <button class="btn btn-sm" data-dismiss="${l.id}">Dismiss</button>
-            <button class="btn btn-sm btn-primary" data-convert="${l.id}">Add as account</button>` : ""}
-          ${l.status === "dismissed" ? `<button class="btn btn-sm" data-restore="${l.id}">Restore</button>` : ""}
+            ${!l.phone && !l.website ? `<button class="btn btn-sm" data-enrich="${l.id}" title="Uses 1 of ${p.details_limit} monthly detail lookups">${tr("Get phone")}</button>` : ""}
+            <button class="btn btn-sm" data-dismiss="${l.id}">${tr("Dismiss")}</button>
+            <button class="btn btn-sm btn-primary" data-convert="${l.id}">${tr("Add as account")}</button>` : ""}
+          ${l.status === "dismissed" ? `<button class="btn btn-sm" data-restore="${l.id}">${tr("Restore")}</button>` : ""}
         </div>
       </div>`).join("") || `<div class="empty">${st === "new" ? "No new leads. Search above to find places in your area." : "Nothing here yet."}</div>`;
   };
@@ -1001,7 +1208,7 @@ route("leads", async (_, qs) => {
     const b = ev.target.closest("button"); if (!b) return;
     if (b.dataset.convert) {
       const r = await busy(b, () => api(`/leads/${b.dataset.convert}/convert`, { method: "POST" }));
-      toast("Account created"); location.hash = "#/account/" + r.account;
+      toast(tr("Account created")); location.hash = "#/account/" + r.account;
     } else if (b.dataset.dismiss) {
       await busy(b, () => pb.collection("leads").update(b.dataset.dismiss, { status: "dismissed" })); load();
     } else if (b.dataset.restore) {
@@ -1029,8 +1236,8 @@ route("settings", async (_, qs) => {
   ].filter(Boolean);
   const setupClass = (ok) => (ok ? "panel" : "panel needs-setup");
   app.innerHTML = `
-    <div class="page-head"><div><h1>Settings</h1><p>Signed in as ${esc(pb.authStore.record?.email || "")}</p></div>
-      <button class="btn" id="logout">Sign out</button></div>
+    <div class="page-head"><div><h1>${tr("Settings")}</h1><p>Signed in as ${esc(pb.authStore.record?.email || "")}</p></div>
+      <button class="btn" id="logout">${tr("Sign out")}</button></div>
     ${missing.length ? `<div class="env-warn env-warn-summary" role="alert"><strong>${missing.length} ${missing.length === 1 ? "integration needs" : "integrations need"} setup:</strong> ${esc(missing.join(", "))}. Each one is marked below.</div>` : ""}
     <div class="grid-2" style="align-items:start">
       <section class="${setupClass(s.google?.configured)}">
@@ -1040,38 +1247,38 @@ route("settings", async (_, qs) => {
         <p class="small muted">Last sync: ${esc(ago(s.google?.last_sync))}</p>
         <div class="row">
           ${s.google?.connected
-            ? `<button class="btn" id="gSync">Sync now</button><button class="btn btn-danger" id="gDisc">Disconnect</button>`
-            : `<button class="btn btn-primary" id="gConn" ${s.google?.configured ? "" : "disabled"}>Connect Gmail</button>`}
+            ? `<button class="btn" id="gSync">${tr("Sync now")}</button><button class="btn btn-danger" id="gDisc">${tr("Disconnect")}</button>`
+            : `<button class="btn btn-primary" id="gConn" ${s.google?.configured ? "" : "disabled"}>${tr("Connect Gmail")}</button>`}
         </div>
       </section>
       <section class="${setupClass(s.pos?.configured)}">
         <h3>Loyverse POS</h3>
         ${s.pos?.configured ? `<p>Configured. Receipts for linked accounts sync every hour.</p>` : envWarning(["LOYVERSE_ACCESS_TOKEN"], "pull order history")}
         <p class="small muted">Last sync: ${esc(ago(s.pos?.last_sync))} · Deals go dormant after ${s.dormant_days} days without an order.</p>
-        <button class="btn" id="sqSync" ${s.pos?.configured ? "" : "disabled"}>Sync now</button>
+        <button class="btn" id="sqSync" ${s.pos?.configured ? "" : "disabled"}>${tr("Sync now")}</button>
       </section>
       <section class="${setupClass(s.places?.configured)}">
-        <h3>Google Maps lead search</h3>
-        ${s.places?.configured ? `<p>Configured.</p>` : envWarning(["GOOGLE_PLACES_API_KEY"], "search Google Maps for leads")}
+        <h3>${tr("Google Maps lead search")}</h3>
+        ${s.places?.configured ? `<p>${tr("Configured.")}</p>` : envWarning(["GOOGLE_PLACES_API_KEY"], "search Google Maps for leads")}
         <p class="small">Searches this month: ${s.places?.search_used} of ${s.places?.search_limit}<br>Phone lookups this month: ${s.places?.details_used} of ${s.places?.details_limit}</p>
         <p class="small muted">Caps stay below Google's free monthly allowance. Change them in .env.</p>
       </section>
       <section class="panel">
-        <h3>Your password</h3>
+        <h3>${tr("Your password")}</h3>
         <form class="form" id="pwForm">
-          <label>Current password<input name="oldPassword" type="password" autocomplete="current-password" required></label>
+          <label>${tr("Current password")}<input name="oldPassword" type="password" autocomplete="current-password" required></label>
           ${newPasswordFields(null, pb.authStore.record?.email).html}
-          <div><button class="btn btn-primary" type="submit">Change password</button></div>
+          <div><button class="btn btn-primary" type="submit">${tr("Change password")}</button></div>
         </form>
       </section>
       <section class="${setupClass(s.mail?.configured)}">
-        <h3>Password reset emails</h3>
+        <h3>${tr("Password reset emails")}</h3>
         ${s.mail?.configured
           ? `<p>On. "Forgot password?" emails a reset link from <strong>${esc(s.mail.sender || "your mail server")}</strong>.</p>`
           : envWarning(["SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD"], "email password-reset links") + `<p class="small muted">Or set up mail in the <a href="/_/#/settings/mail" target="_blank" rel="noopener">admin dashboard</a>. Until then, reset a password by setting a temporary one for the user in the admin dashboard.</p>`}
       </section>
       <section class="panel">
-        <h3>Users and backups</h3>
+        <h3>${tr("Users and backups")}</h3>
         <p>Add sales users, export data and schedule backups in the <a href="/_/" target="_blank" rel="noopener">admin dashboard</a>.</p>
         <p class="small muted">New users and passwords you set there are temporary: the user picks their own at the next sign-in. Passwords need ${PUBLIC.password_min}+ characters with a letter and a number, plus a symbol unless they're ${PUBLIC.password_long}+ characters. The dashboard's "Generate" button makes a password that meets this (rarely it won't have a number; just generate again).</p>
       </section>
@@ -1084,7 +1291,7 @@ route("settings", async (_, qs) => {
     const f = formData(pwForm);
     try { await busy($("button[type=submit]", pwForm), () => changeOwnPassword(f.oldPassword, f.password)); } catch (_) { return; }
     pwForm.reset(); $("[data-pw-new]", pwForm).dispatchEvent(new Event("input"));
-    toast("Password changed");
+    toast(tr("Password changed"));
   });
   $("#logout").addEventListener("click", () => { pb.authStore.clear(); location.hash = ""; render(); });
   const conn = $("#gConn");
@@ -1092,7 +1299,7 @@ route("settings", async (_, qs) => {
   const gs = $("#gSync");
   if (gs) gs.addEventListener("click", async () => { const r = await busy(gs, () => api("/sync/gmail", { method: "POST" })); toast(`${r.created ?? 0} new emails logged`); render(); });
   const gd = $("#gDisc");
-  if (gd) gd.addEventListener("click", async () => { if (!confirm("Disconnect Gmail?")) return; await busy(gd, () => api("/google/disconnect", { method: "POST" })); render(); });
+  if (gd) gd.addEventListener("click", async () => { if (!confirm(tr("Disconnect Gmail?"))) return; await busy(gd, () => api("/google/disconnect", { method: "POST" })); render(); });
   const sq = $("#sqSync");
   if (sq) sq.addEventListener("click", async () => { const r = await busy(sq, () => api("/sync/pos", { method: "POST" })); toast(r.note || r.skipped || `${r.updated} accounts updated, ${r.created} new receipts`); render(); });
 });
@@ -1112,8 +1319,8 @@ function addPasswordToggle(input) {
   btn.type = "button"; btn.className = "pw-toggle";
   const set = (show) => {
     input.type = show ? "text" : "password";
-    btn.textContent = show ? "Hide" : "Show";
-    btn.setAttribute("aria-label", `${show ? "Hide" : "Show"} ${name}`);
+    btn.textContent = show ? tr("Hide") : tr("Show");
+    btn.setAttribute("aria-label", `${show ? tr("Hide") : tr("Show")} ${name}`);
     btn.setAttribute("aria-pressed", String(show));
   };
   set(false);
