@@ -110,7 +110,7 @@ describe('kv store and status', () => {
     crm.kvSet('google:tokens', { email: 'me@x.cr' });
     rt.app.settings().meta.senderAddress = 'crm@x.cr';
     const s = crm.status();
-    assert.deepEqual(s.google, { configured: true, connected: true, email: 'me@x.cr', last_sync: 0 });
+    assert.deepEqual(s.google, { configured: true, connected: true, credential_error: false, email: 'me@x.cr', last_sync: 0 });
     assert.strictEqual(s.places.configured, false);
     assert.strictEqual(s.places.search_limit, 10);
     assert.strictEqual(s.places.details_limit, 900);
