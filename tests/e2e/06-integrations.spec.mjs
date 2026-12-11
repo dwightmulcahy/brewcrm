@@ -105,3 +105,19 @@ test('settings when integrations are missing', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 });
+
+test('personal mailbox consent, manual sync and local revocation', async ({page}) => {
+  await signInAdmin(page);
+  await page.route('https://accounts.google.com/**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get('include_granted_scopes')).toBe('false');
+    return route.fulfill({status:302,headers:{Location:E2E.baseURL+'/api/crm/google/callback?code=CODE&state='+params.get('state')}});
+  });
+  await page.locator('[data-route=settings]').click();
+  await page.getByText('Link my mailbox').click();
+  const syncing = page.waitForResponse(r=>r.url().endsWith('/api/crm/mailbox') && r.request().postDataJSON().action==='sync');
+  await page.getByText('Import activity').click();
+  expect((await syncing).ok()).toBeTruthy();
+  await page.getByText('Remove my connection').click();
+  await expect(page.getByText('Link my mailbox')).toBeVisible();
+});

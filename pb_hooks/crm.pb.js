@@ -198,8 +198,8 @@ routerAdd("GET", "/api/crm/google/callback", (e) => {
   const q = e.request.url.query();
   if (q.get("error")) return e.redirect(302, "/#/settings?google=" + encodeURIComponent(q.get("error")));
   try {
-    crm.googleCallback(q.get("code"), q.get("state"));
-    try { crm.gmailSync(); } catch (err) { crm.log("ERROR", "initial gmail sync failed", err); }
+    const owner = crm.googleCallback(q.get("code"), q.get("state"));
+    if (!owner) try { crm.gmailSync(); } catch (err) { crm.log("ERROR", "initial gmail sync failed", err); }
     return e.redirect(302, "/#/settings?google=connected");
   } catch (err) {
     return e.redirect(302, "/#/settings?google=" + encodeURIComponent(String(err.message || err).slice(0, 200)));
@@ -318,3 +318,24 @@ routerAdd("POST", "/api/crm/reminders", e => {
 cronAdd("crm_reminders", "*/15 * * * *", () => {
   require(`${__hooks}/lib/reminders.js`).run();
 });
+
+routerAdd("POST", "/api/crm/mailbox", e => {
+  const crm = require(`${__hooks}/lib/crm.js`);
+  crm.requireActive(e);
+  if (e.auth.collection().name !== "users") throw new ForbiddenError("CRM users only");
+  const id = e.auth.id;
+  const action = e.requestInfo().body.action;
+  if (action === "connect") return e.json(200, { url: crm.googleAuthUrl(id, "users", true) });
+  if (action === "disconnect") {
+    crm.kvDel("google:oauth_state:" + id);
+    crm.kvDel("google:tokens:" + id);
+    crm.kvDel("gmail:last_sync:" + id);
+    return e.json(200, { connected: false });
+  }
+  if (action === "sync") {
+    try { return e.json(200, crm.gmailSync(id)); }
+    catch (_) { throw new BadRequestError("Mailbox sync failed. Reconnect Gmail and retry."); }
+  }
+  if (action !== "status") throw new BadRequestError("Invalid mailbox action");
+  return e.json(200, { connected: !!crm.kvGet("google:tokens:" + id, null) });
+}, $apis.requireAuth());

@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
-import { createRuntime, Record, BadRequestError, ForbiddenError, authUser } from './pbfake.mjs';
+import { createRuntime, Record, BadRequestError, ForbiddenError, authUser, requestEvent } from './pbfake.mjs';
 
 const place = (id, extra = {}) => ({
   id, displayName: { text: 'Bar ' + id }, formattedAddress: `Calle 5, Escazú, San José Province, Costa Rica`,
@@ -288,4 +288,39 @@ test('OAuth callback refuses removed, demoted and flagged administrators', () =>
     assert.equal(crm.kvGet('google:tokens', null), null);
     assert.equal(crm.kvGet('google:oauth_state', null), null);
   }
+});
+
+test('personal Gmail isolates consent, token encryption, ownership, sync and disconnect', () => {
+  const {rt,crm} = gmailRuntime([
+    {match:/messages\?/,reply:()=>({json:{messages:[{id:'one'}]}})},
+    {match:/messages\/one/,reply:()=>({json:{internalDate:'1700000000000',snippet:'private',payload:{headers:[{name:'From',value:'bar@example.org'}]}}})},
+  ]);
+  const handler = rt.loadHooks().routes.find(r=>r.path==='/api/crm/mailbox').handler;
+  const a = authUser(rt.app), b = authUser(rt.app,{email:'other@x.cr'});
+  const call = (auth,action) => handler(requestEvent({auth,body:{action,user:b.id}})).body;
+  const connect = u => new URL(call(u,'connect').url).searchParams.get('state');
+  const state = connect(a);
+  const other = connect(b);
+  call(b,'disconnect');
+  assert.throws(()=>crm.googleCallback('CODE',other),/Invalid/);
+  crm.googleCallback('CODE',state);
+  assert.throws(()=>crm.googleCallback('CODE',state),/Invalid/);
+  assert.equal(call(a,'status').connected,true);
+  assert.equal(call(b,'status').connected,false);
+  assert.equal(crm.kvGet('google:tokens',null),null);
+  assert.match(rt.app.rows('kv').find(r=>r.key==='google:tokens:'+a.id).value,/^enc:v1:/);
+  const account = new Record(rt.app.findCollectionByNameOrId('accounts'),{owner:b.id});
+  rt.app.save(account);
+  rt.app.save(new Record(rt.app.findCollectionByNameOrId('contacts'),{account:account.id,email:'bar@example.org'}));
+  assert.equal(call(a,'sync').created,0);
+  account.set('owner',a.id);
+  rt.app.save(account);
+  assert.equal(call(a,'sync').created,1);
+  assert.equal(rt.app.rows('touches')[0].summary,'Email');
+  assert.equal(call(a,'sync').created,0);
+  rt.env.CRM_TOKEN_ENCRYPTION_KEY = '';
+  assert.throws(()=>call(a,'sync'),/Reconnect/);
+  assert.throws(()=>call(a,'bad'),/Invalid/);
+  call(a,'disconnect');
+  assert.equal(call(a,'status').connected,false);
 });

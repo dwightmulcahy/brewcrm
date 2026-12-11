@@ -7,6 +7,11 @@ pb.autoCancellation(false);
 const spanish = localStorage.getItem("brewcrm.language") === "es";
 const locale = spanish ? "es-CR" : "en-CR";
 const messages = {
+  "Personal mailbox": "Buzón personal",
+  "Link my mailbox": "Vincular mi buzón",
+  "Import activity": "Importar actividad",
+  "Remove my connection": "Eliminar mi conexión",
+  "Manual import records email dates and direction for contacts on your accounts in the shared timeline. No subjects or message bodies.": "La importación manual registra fechas y dirección de correos de contactos de tus cuentas en el historial compartido. No incluye asuntos ni mensajes.",
   "Email reminders": "Recordatorios por correo",
   "Daily summary": "Resumen diario",
   "Delivery hour": "Hora de envío",
@@ -1257,6 +1262,8 @@ route("leads", async (_, qs) => {
 route("settings", async (_, qs) => {
   await loadStatus();
   const s = STATUS;
+  const mailbox = action => api("/mailbox", { method: "POST", body: { action } });
+  const personal = await mailbox("status").catch(() => null);
   const g = qs.get("google");
   if (g) { toast(g === "connected" ? "Gmail connected" : "Gmail: " + g, g !== "connected"); history.replaceState(null, "", "#/settings"); }
   const ago = (ms) => (ms ? new Date(ms).toLocaleString() : "never");
@@ -1271,6 +1278,13 @@ route("settings", async (_, qs) => {
     <div class="page-head"><div><h1>${tr("Settings")}</h1><p>Signed in as ${esc(pb.authStore.record?.email || "")}</p></div>
       <button class="btn" id="logout">${tr("Sign out")}</button></div>
     ${missing.length ? `<div class="env-warn env-warn-summary" role="alert"><strong>${missing.length} ${missing.length === 1 ? "integration needs" : "integrations need"} setup:</strong> ${esc(missing.join(", "))}. Each one is marked below.</div>` : ""}
+    ${personal && s.google?.configured ? `<section class="panel" id="myMail">
+      <h3>${tr("Personal mailbox")}</h3>
+      <p>${tr("Manual import records email dates and direction for contacts on your accounts in the shared timeline. No subjects or message bodies.")}</p>
+      ${personal.connected ? `<button class="btn" data-mail="sync">${tr("Import activity")}</button>
+        <button class="btn" data-mail="disconnect">${tr("Remove my connection")}</button>`
+        : `<button class="btn" data-mail="connect">${tr("Link my mailbox")}</button>`}
+      </section>` : ""}
     <div class="grid-2" style="align-items:start">
       <section class="${setupClass(s.google?.configured)}">
         <h3>Gmail</h3>
@@ -1324,6 +1338,11 @@ route("settings", async (_, qs) => {
     try { await busy($("button[type=submit]", pwForm), () => changeOwnPassword(f.oldPassword, f.password)); } catch (_) { return; }
     pwForm.reset(); $("[data-pw-new]", pwForm).dispatchEvent(new Event("input"));
     toast(tr("Password changed"));
+  });
+  for (const button of $$("[data-mail]")) button.onclick = () => busy(button, async () => {
+    const result = await mailbox(button.dataset.mail);
+    if (result.url) location.assign(result.url);
+    else await render();
   });
   $("#logout").addEventListener("click", () => { pb.authStore.clear(); location.hash = ""; render(); });
   const conn = $("#gConn");

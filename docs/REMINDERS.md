@@ -26,3 +26,13 @@ stable follow-up ID to an event ID, and reconcile reschedules and deletes.
 Revocation must stop writes, remove local credentials and offer explicit
 cleanup of managed events before disconnect. Never infer Calendar consent
 from Gmail access or from digest opt-in.
+
+## Personal mailbox
+
+Use Settings to authorize a personal read-only connection. Import activity
+is manual. It adds dates, direction and contact associations to the shared
+timeline for owned accounts only. Subjects, snippets and message links are
+omitted. The existing administrator mailbox is independent. Remove my
+connection deletes local credentials and pending consent. Revoke the grant
+in Google Account permissions to invalidate access at Google. Existing
+timeline entries remain. A failed refresh requires reconnecting.
