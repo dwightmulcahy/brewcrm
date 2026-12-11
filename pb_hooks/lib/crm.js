@@ -82,6 +82,15 @@ function requireActive(e) {
   }
 }
 
+// Only the configured CRM administrator or PocketBase superuser may manage the shared mailbox.
+function requireAdministrator(e) {
+  requireActive(e);
+  if (!e.auth || (e.auth.collection().name !== "_superusers" &&
+      (e.auth.collection().name !== "users" || e.auth.getString("role") !== "administrator"))) {
+    throw new ForbiddenError("Administrator access required.");
+  }
+}
+
 // ---------------------------------------------------------------- settings from .env
 // APP_URL feeds reset-email links; SMTP_* (if set) configures outgoing mail so reset emails
 // work without touching /_/; RATE_LIMITS=0 turns PocketBase's built-in rate limiter off.
@@ -745,7 +754,7 @@ function buildInfo() {
 
 module.exports = {
   writeJsonLine, log,
-  PASSWORD_MIN, PASSWORD_LONG, passwordProblems, assertPassword, requireActive, applyEnvSettings, mailConfigured,
+  PASSWORD_MIN, PASSWORD_LONG, passwordProblems, assertPassword, requireActive, requireAdministrator, applyEnvSettings, mailConfigured,
   env, kvGet, kvSet, kvDel, placesSearch, placeDetails, convertLead,
   googleAuthUrl, googleCallback, gmailSync, loyverseCustomers, loyverseSync,
   dormantSweep, onTouchCreated, status, appUrl, areaFromAddress, typeFromPlace,

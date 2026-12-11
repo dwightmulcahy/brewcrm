@@ -19,6 +19,7 @@ class Collection {
     this.id = this.id || 'pbc_' + cfg.name;
   }
 }
+class SelectField { constructor(cfg) { Object.assign(this, { type: "select" }, cfg); } }
 class BoolField { constructor(cfg) { Object.assign(this, { type: 'bool' }, cfg); } }
 
 function makeApp() {
@@ -36,7 +37,7 @@ function makeApp() {
 
 function loadMigration(file) {
   const steps = {};
-  const ctx = vm.createContext({ Collection, BoolField, migrate: (up, down) => { steps.up = up; steps.down = down; } });
+  const ctx = vm.createContext({ Collection, BoolField, SelectField, migrate: (up, down) => { steps.up = up; steps.down = down; } });
   const abs = path.join(ROOT, 'pb_migrations', file);
   vm.compileFunction(fs.readFileSync(abs, 'utf8'), [], { filename: abs, parsingContext: ctx })();
   return steps;
@@ -81,4 +82,22 @@ describe('migrations', () => {
     assert.strictEqual(users.fields.getByName('password').min, 8);
     for (const n of CRM) assert.deepEqual(rules(app.cols.get(n)), Array(5).fill("@request.auth.id != ''"), n);
   });
+});
+
+test('role migration preserves shared access and restricts destructive actions', () => {
+  const app = makeApp();
+  loadMigration('1730700000_init_crm.js').up(app);
+  loadMigration('1730800000_password_policy.js').up(app);
+  const migration = loadMigration('1730900000_crm_roles.js');
+  migration.up(app);
+  assert.deepEqual(Array.from(app.cols.get('users').fields.getByName('role').values), ['salesperson', 'manager', 'administrator']);
+  for (const name of CRM) {
+    const c = app.cols.get(name);
+    assert.match(c.deleteRule, /role = 'manager'.*role = 'administrator'/);
+    assert.match(c.deleteRule, /must_change_password = false/);
+    assert.equal(c.createRule, c.updateRule);
+  }
+  migration.down(app);
+  assert.equal(app.cols.get('users').fields.getByName('role'), undefined);
+  for (const name of CRM) assert.equal(app.cols.get(name).deleteRule, app.cols.get(name).updateRule);
 });

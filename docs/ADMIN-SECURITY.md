@@ -1,0 +1,7 @@
+# CRM administrative roles
+
+The configured CRM administrator may manage the shared Gmail connection. Managers and administrators may delete CRM records. Salespeople and migrated users without an assigned role retain shared read/create/update access, but cannot delete records or manage the shared Gmail mailbox. Only a PocketBase superuser may assign roles via the admin collection. Do not use these shared-workspace permissions as tenant isolation.
+
+Set both `CRM_ADMIN_EMAIL` and `CRM_ADMIN_PASSWORD` to provision separate CRM credentials; unset values retain legacy behavior. After verifying the new login, revoke or demote the previous mirrored CRM account in the admin dashboard. Keep the PocketBase superuser behind LAN/VPN-only access. Configure PocketBase's native Superuser IP restrictions and MFA through its dashboard; ensure the proxy overwrites client IP headers, and block public access to `/_/` at the reverse proxy. Verify direct superuser API requests are denied from outside the allowed networks, not just the UI. Back up the database before upgrading. Rolling back the role migration restores previous shared delete rules; do not roll back on an exposed instance.
+
+Remaining #40 work: automate trusted-proxy/network enforcement, MFA configuration and security headers, and revalidate shared OAuth callback ownership on role changes. This first PR deliberately preserves collaborative editing and the legacy bootstrap fallback.
