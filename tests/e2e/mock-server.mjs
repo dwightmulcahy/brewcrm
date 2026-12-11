@@ -25,6 +25,11 @@ export function startMockServer(port) {
       res.end(b);
     };
     const p = url.pathname;
+    if (p === "/api/v1/wholesale/projection") {
+      if (req.headers.authorization !== "Bearer fixture-only-forecast-test-0000000001" || req.headers["x-brewforecast-request"] !== "1") return send(401,{});
+      const demand = JSON.parse(body).events.map(e=>({...e,committed_ml:e.state==="committed" ? e.quantity*19560 : 0}));
+      return send(200,{version:1,generated_at:new Date().toISOString(),receipt_watermark:new Date().toISOString(),demand,stocks:[{physical_pool:true,name:"IPA",volume_ml:1000,stock_type:"draft"}],capacity:[{kind:"brite",capacity_ml:821448}],schedule:[{beer_id:1,ready_date:"2026-12-20"}]});
+    }
 
     if (req.method === 'POST' && p === '/v1/places:searchText') {
       const q = JSON.parse(body || '{}');

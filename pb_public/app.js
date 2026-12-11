@@ -7,6 +7,9 @@ pb.autoCancellation(false);
 const spanish = localStorage.getItem("brewcrm.language") === "es";
 const locale = spanish ? "es-CR" : "en-CR";
 const messages = {
+  "Wholesale": "Venta mayorista", "Potential":"Potencial", "Committed":"Confirmado",
+  "Fulfilled":"Entregado", "Cancelled":"Cancelado", "Receipt":"Recibo", "Refresh":"Actualizar",
+  "Capacity":"Capacidad", "Schedule":"Programa", "Availability":"Disponibilidad",
   "Import CSV":"Importar CSV", "Export CSV":"Exportar CSV", "Preview":"Vista previa", "Import":"Importar",
   "Column mapping":"Asignar columnas", "Invalid rows":"Filas inválidas", "Merge accounts":"Combinar cuentas",
   "Keep":"Conservar", "Remove duplicate":"Quitar duplicado", "Merge":"Combinar",
@@ -991,6 +994,8 @@ async function productHistory(account) {
     pb.collection("touches").getFullList({filter:filter+" && source = 'loyverse' && pos_lines != ''",sort:"-occurred_at",fields:"pos_lines,occurred_at"}),
   ]);
   const eligible = products.filter(p=>p.active);
+  const admin = pb.authStore.record.role === "administrator";
+  const quotes = events.filter(e=>e.kind==="quote");
   const purchases = receipts.flatMap(r=>{
     let lines;
     try { lines = JSON.parse(r.pos_lines); } catch (_) { return []; }
@@ -999,7 +1004,13 @@ async function productHistory(account) {
       return `<p>${esc(fmtDate(r.occurred_at))} · ${esc(line.quantity)} × ${esc(line.name)} · ${esc(line.currency)} ${esc(line.unit ?? "—")} ${esc(product?.pack)}</p>`;
     }) : [];
   });
-  openDialog(`<h2>${tr("Product history")}</h2>
+  const dlg = openDialog(`<h2>${tr("Product history")}</h2>
+    ${admin && quotes.length ? `<details id="wholesale"><summary>${tr("Wholesale")}</summary>
+      <select aria-label="${tr("Quote")}" id="whQuote">${options(quotes.map(q=>[q.id,q.product_name+" × "+q.quantity+" · "+q.id]))}</select>
+      <select id="whState">${options([["potential",tr("Potential")],["committed",tr("Committed")],["fulfilled",tr("Fulfilled")],["cancelled",tr("Cancelled")]])}</select>
+      <label>${tr("Receipt")}<input id="whReceipt" maxlength="100"></label>
+      <button type="button" id="whSave">${tr("Save")}</button><button type="button" id="whRefresh">${tr("Refresh")}</button>
+      <div id="whStatus" role="status"></div></details>` : ""}
     ${events.map(e=>`<p>${esc(fmtDate(e.created))} · ${esc(e.kind)} · ${e.quantity} × ${esc(e.product_name)} (${esc(e.pack)}) · ${esc(e.currency)} ${(e.total_minor/100).toFixed(2)}</p>`).join("")}
     ${purchases.join("")}
     <form class="form"><label>${tr("Products")}<select required name="product">${options(eligible.map(p=>[p.id,p.name+" · "+p.pack]))}</select></label>
@@ -1010,6 +1021,27 @@ async function productHistory(account) {
       const result = await api("/product-events",{method:"POST",body:{...data,account}});
       toast(data.currency+" "+(result.total_minor/100).toFixed(2));
     });
+  for (const button of $$("#wholesale button",dlg)) button.onclick = () => busy(button,async()=>{
+    const id = $("#whQuote",dlg).value;
+    const body = button.id === "whSave" ? {id,state:$("#whState",dlg).value,receipt:$("#whReceipt",dlg).value} : {};
+    const result = await api("/v1/wholesale",{method:"POST",body});
+    const status = $("#whStatus",dlg);
+    status.textContent = "BrewForecast · "+result.status;
+    if (!result.data) return;
+    const data = result.data;
+    const demand = data.demand.find(row=>row.event_id===id);
+    const rows = [
+      ...data.stocks.filter(s=>s.physical_pool).map(s=>tr("Availability")+" · "+s.name+" · "+s.stock_type+" · "+(s.volume_ml ?? "—")+" ml"),
+      ...data.schedule.map(b=>tr("Schedule")+" · #"+b.beer_id+" · "+b.ready_date),
+      ...data.capacity.map(c=>tr("Capacity")+" · "+c.kind+" · "+c.capacity_ml+" ml"),
+    ];
+    if (demand) rows.unshift(demand.state+" · "+demand.committed_ml+" ml");
+    for (const line of rows) {
+      const p = document.createElement("p");
+      p.textContent = line;
+      status.append(p);
+    }
+  });
 }
 
 route("account", async (id) => {

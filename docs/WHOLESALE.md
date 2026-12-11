@@ -1,0 +1,30 @@
+# BrewForecast projection v1
+
+Wholesale is disabled by default. Configure BREWFORECAST_WHOLESALE=1,
+BREWFORECAST_URL (a private HTTPS origin without a path), and a unique
+BREWFORECAST_WHOLESALE_TOKEN of at least 32 random characters on BrewCRM.
+Set the same token on BrewForecast. Only local loopback may use plain HTTP.
+Use an origin without redirects. Both applications operate without the other.
+
+Map each house product to a distinct Loyverse variant with the correct
+package volume on BrewForecast. In Product history, administrators can use
+Wholesale on a quote to save potential, committed, fulfilled or cancelled
+demand. Enter the exact receipt number for fulfillment. One event represents
+a whole quote. Split partial shipments into separate quotes. CRM keeps the
+last saved state and initial variant under the quote ID in protected storage.
+Refresh repeats a read-only projection. A remote outage does not erase the
+local choice. Removing a quote removes it from future snapshots.
+
+The authenticated POST /api/crm/v1/wholesale submits the complete snapshot
+to POST /api/v1/wholesale/projection. It sends quote and variant IDs,
+package, quantity, state and optional receipt number only. BrewForecast
+maps packages to ml, suppresses fulfilled, cancelled and POS-matched demand,
+and returns demand, physical stocks, equipment capacity and brewing schedule.
+The projection cannot decrement inventory or change sales history.
+
+The service retries a timeout, 429 or server error once with a five-second
+timeout per request. Disabled and unconfigured make no request. Rejected
+reports HTTP status (check token and mappings). Unavailable means retry
+later. Invalid or stale snapshots are suppressed after five minutes.
+Stale-pos means the last receipt watermark is absent or over 24 hours old.
+Check POS sync before relying on those quantities. No automatic scheduling.
