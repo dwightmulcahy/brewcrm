@@ -1,0 +1,53 @@
+const { env, kvGet, kvSet } = require(`${__hooks}/lib/shared.js`);
+
+function projection(events,base,secret) {
+  const request = {
+    url: base + "/api/v1/wholesale/projection", method: "POST", timeout: 5,
+    headers: { Authorization: "Bearer " + secret, "Content-Type":"application/json", "X-BrewForecast-Request":"1" },
+    body: JSON.stringify({events}),
+  };
+  for (let attempt=0; attempt<2; attempt++) {
+    let response;
+    try { response = $http.send(request); }
+    catch (_) { continue; }
+    if (response.statusCode >= 500 || response.statusCode === 429) continue;
+    if (response.statusCode !== 200) return {status:"rejected",code:response.statusCode};
+    const data = response.json;
+    if (!data || data.version !== 1 || !Array.isArray(data.demand) || !Array.isArray(data.stocks) ||
+        !Array.isArray(data.schedule) || !Array.isArray(data.capacity)) return {status:"invalid"};
+    const age = Date.now() - Date.parse(data.generated_at);
+    if (!Number.isFinite(age) || age < -60000 || age > 300000) return {status:"stale"};
+    const watermark = Date.parse(data.receipt_watermark);
+    const stale = !Number.isFinite(watermark) || Date.now() - watermark > 86400000;
+    return {status:stale ? "stale-pos" : "ok",data};
+  }
+  return {status:"unavailable"};
+}
+
+function wholesale(body) {
+  if (env("BREWFORECAST_WHOLESALE","0") !== "1") return {status:"disabled"};
+  const base = env("BREWFORECAST_URL","").replace(/\/+$/,"");
+  const secret = env("BREWFORECAST_WHOLESALE_TOKEN","");
+  if (!/^(https:\/\/[a-zA-Z0-9.-]+|http:\/\/127\.0\.0\.1)(:\d+)?$/.test(base) || secret.length < 32) return {status:"unconfigured"};
+  const quotes = $app.findRecordsByFilter("product_events","kind = 'quote'","id",0,0);
+  const events = [];
+  if (body.id && !quotes.some(q=>q.id===body.id)) throw new BadRequestError("Unknown quote");
+  for (const q of quotes) {
+    const key = "wholesale:" + q.id;
+    let event = kvGet(key,null);
+    if (q.id === body.id) {
+      if (!["potential","committed","fulfilled","cancelled"].includes(body.state)) throw new BadRequestError("Invalid demand state");
+      const receipt = String(body.receipt || "").trim();
+      if (body.state === "fulfilled" && !receipt) throw new BadRequestError("Receipt required");
+      const product = $app.findRecordById("products",q.getString("product"));
+      const variant = event ? event.variant_id : product.getString("variant_key");
+      if (!variant || product.getString("origin_kind") === "resold") throw new BadRequestError("Mapped house beer required");
+      event = { event_id:q.id, variant_id:variant, quantity:q.getFloat("quantity"), package:q.getString("pack"), state:body.state, receipt };
+      kvSet(key,event);
+    }
+    if (event) events.push(event);
+  }
+  return projection(events,base,secret);
+}
+
+module.exports = { wholesale };

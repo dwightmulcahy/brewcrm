@@ -192,7 +192,7 @@ describe('routes', () => {
     const flagged = authUser(rt.app, { must_change_password: true });
     assert.strictEqual(route('GET', '/api/crm/status').handler(requestEvent({ auth: flagged })).status, 200);
     const guarded = reg.routes.filter((r) => r.path.startsWith('/api/crm/') && !['/api/crm/status', '/api/crm/public-config', '/api/crm/google/callback'].includes(r.path));
-    assert.strictEqual(guarded.length, 15);
+    assert.strictEqual(guarded.length, 16);
     for (const r of guarded) assert.throws(() => r.handler(requestEvent({ auth: flagged })), ForbiddenError, r.path);
   });
 
@@ -504,4 +504,49 @@ test('CSV dry run, mapping, duplicates, owner exports, injection and merge guard
   call(merge);
   assert.equal(rt.app.rows('contacts')[0].account,b.id);
   assert.equal(rt.app.rows('accounts')[0].pos_customer_id,'A');
+});
+
+test('wholesale v1 retries safely, snapshots variants and rejects stale responses',()=>{
+  const secret='z'.repeat(36);
+  const data={version:1,stocks:[],schedule:[],capacity:[],demand:[],generated_at:new Date().toISOString()};
+  let response={json:data};
+  const {rt,route}=boot({},[{match:/projection$/,reply:(cfg,n)=>{
+    assert.equal(cfg.headers.Authorization,'Bearer '+secret);
+    assert.equal(cfg.timeout,5);
+    if (n===1) throw Error('offline');
+    return response;
+  }}]);
+  const admin=authUser(rt.app,{role:'administrator'});
+  const run=(body={},auth=admin)=>route('POST','/api/crm/v1/wholesale').handler(requestEvent({body,auth})).body;
+  assert.throws(()=>run({},authUser(rt.app)),ForbiddenError);
+  assert.equal(run().status,'disabled');
+  rt.env.BREWFORECAST_WHOLESALE='1';
+  assert.equal(run().status,'unconfigured');
+  assert.equal(rt.httpCalls.length,0);
+  Object.assign(rt.env,{BREWFORECAST_URL:'https://forecast.local',BREWFORECAST_WHOLESALE_TOKEN:secret});
+  for(const name of ['product_events','products']) rt.app.defineCollection(name);
+  const product=new Record(rt.app.findCollectionByNameOrId('products'),{variant_key:'v1'});
+  rt.app.save(product);
+  const q=new Record(rt.app.findCollectionByNameOrId('product_events'),{product:product.id,kind:'quote',pack:'can',quantity:12,account:'private'});
+  rt.app.save(q);
+  assert.throws(()=>run({id:'bad'}),BadRequestError);
+  assert.throws(()=>run({id:q.id,state:'fulfilled'}),BadRequestError);
+  assert.throws(()=>run({id:q.id,state:'bad'}),BadRequestError);
+  assert.equal(run({id:q.id,state:'potential'}).status,'stale-pos');
+  assert.equal(rt.httpCalls[0].body,rt.httpCalls[1].body);
+  assert.doesNotMatch(rt.httpCalls[0].body,/private/);
+  product.set('variant_key','v2'); rt.app.save(product);
+  data.receipt_watermark=new Date().toISOString();
+  assert.equal(run({id:q.id,state:'committed'}).status,'ok');
+  assert.equal(JSON.parse(rt.httpCalls.at(-1).body).events[0].variant_id,'v1');
+  data.generated_at='2020-01-01T00:00:00Z';
+  assert.equal(run().status,'stale');
+  response={json:{}};
+  assert.equal(run().status,'invalid');
+  response={status:401};
+  assert.equal(run().code,401);
+  response={status:503};
+  assert.equal(run({id:q.id,state:'cancelled'}).status,'unavailable');
+  product.set('origin_kind','resold'); rt.app.save(product);
+  assert.throws(()=>run({id:q.id,state:'potential'}),BadRequestError);
 });

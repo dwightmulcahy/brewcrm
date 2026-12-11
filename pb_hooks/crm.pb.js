@@ -361,3 +361,10 @@ routerAdd("POST", "/api/crm/accounts/transfer", e => {
   $app.runInTransaction(tx => { result = transfer(tx,e.auth,body); });
   return e.json(200,result);
 }, $apis.requireAuth());
+
+routerAdd("POST", "/api/crm/v1/wholesale", e => {
+  const crm = require(`${__hooks}/lib/crm.js`);
+  crm.requireActive(e);
+  crm.requireAdministrator(e);
+  return e.json(200,require(`${__hooks}/lib/forecast.js`).wholesale(e.requestInfo().body || {}));
+}, $apis.requireAuth());
