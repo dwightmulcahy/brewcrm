@@ -93,7 +93,7 @@ function kvGet(key, def) {
   const raw = r.getString("value");
   if (raw === "") return def;
   // Do not silently swallow credential errors or overwrite unreadable ciphertext.
-  if (key === TOKEN_KEY) return readCredentials(r, raw);
+  if (key === TOKEN_KEY || key.startsWith("google:tokens:")) return readCredentials(r, raw);
   try { return JSON.parse(raw); } catch (_) { return def; }
 }
 
@@ -105,7 +105,7 @@ function kvSet(key, value) {
     r = new Record($app.findCollectionByNameOrId("kv"));
     r.set("key", key);
   }
-  r.set("value", key === TOKEN_KEY
+  r.set("value", key === TOKEN_KEY || key.startsWith("google:tokens:")
     ? ENCRYPTED_PREFIX + $security.encrypt(JSON.stringify(value), credentialKey())
     : JSON.stringify(value));
   $app.save(r);
