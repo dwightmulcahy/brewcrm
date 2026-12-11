@@ -379,12 +379,12 @@ function convertLead(leadId, userId) {
 const appUrl = () => env("APP_URL", "http://localhost:8080").replace(/\/+$/, "");
 const googleRedirect = () => appUrl() + "/api/crm/google/callback";
 
-function googleAuthUrl(userId) {
+function googleAuthUrl(userId, collection = "users") {
   const clientId = env("GOOGLE_CLIENT_ID", "");
   if (!clientId) throw new BadRequestError("GOOGLE_CLIENT_ID is not set.");
   credentialKey(); // fail before starting OAuth if encrypted storage is unavailable
   const state = $security.randomString(40);
-  kvSet("google:oauth_state", { state, user: userId, exp: Date.now() + 10 * 60 * 1000 });
+  kvSet("google:oauth_state", { state, user: userId, collection, exp: Date.now() + 10 * 60 * 1000 });
   return "https://accounts.google.com/o/oauth2/v2/auth?" + form({
     client_id: clientId,
     redirect_uri: googleRedirect(),
@@ -398,11 +398,33 @@ function googleAuthUrl(userId) {
 }
 
 function googleCallback(code, state) {
-  const saved = kvGet("google:oauth_state", null);
-  kvDel("google:oauth_state");
-  if (!saved || saved.state !== state || Date.now() > saved.exp) {
+  let saved = null;
+  // Match and consume in one transaction; an unrelated callback cannot destroy a valid state.
+  $app.runInTransaction((tx) => {
+    let row;
+    try { row = tx.findFirstRecordByData("kv", "key", "google:oauth_state"); }
+    catch (_) { return; }
+    let candidate;
+    try { candidate = JSON.parse(row.getString("value")); } catch (_) { return; }
+    if (!candidate || !state || candidate.state !== state) return;
+    tx.delete(row);
+    saved = candidate;
+  });
+  if (!saved || Date.now() > saved.exp) {
     throw new BadRequestError("Invalid or expired OAuth state. Start the connection again.");
   }
+  // Re-read the initiating account rather than trusting its earlier authorization.
+  const checkInitiator = () => {
+    let user;
+    try {
+      if (saved.collection !== "users" && saved.collection !== "_superusers") throw new Error("invalid collection");
+      user = $app.findRecordById(saved.collection, saved.user);
+    } catch (_) {
+      throw new ForbiddenError("OAuth administrator access no longer valid.");
+    }
+    requireAdministrator({ auth: user });
+  };
+  checkInitiator();
   const tok = http({
     method: "POST",
     url: tokenUrl(),
@@ -420,6 +442,7 @@ function googleCallback(code, state) {
     url: gmailBase() + "/gmail/v1/users/me/profile",
     headers: { Authorization: "Bearer " + tok.access_token },
   });
+  checkInitiator();
   kvSet("google:tokens", {
     refresh_token: tok.refresh_token,
     access_token: tok.access_token,

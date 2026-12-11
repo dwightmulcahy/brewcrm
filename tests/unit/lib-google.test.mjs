@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
-import { createRuntime, Record, BadRequestError } from './pbfake.mjs';
+import { createRuntime, Record, BadRequestError, ForbiddenError, authUser } from './pbfake.mjs';
 
 const place = (id, extra = {}) => ({
   id, displayName: { text: 'Bar ' + id }, formattedAddress: `Calle 5, Escazú, San José Province, Costa Rica`,
@@ -124,14 +124,16 @@ function gmailRuntime(extraRoutes = [], env = {}) {
 describe('Gmail OAuth', () => {
   test('auth URL carries a one-time state; callback stores tokens', () => {
     const { rt, crm, tokenCalls } = gmailRuntime();
-    const url = new URL(crm.googleAuthUrl('u1'));
+    const admin = authUser(rt.app, { role: 'administrator' });
+    const url = new URL(crm.googleAuthUrl(admin.id));
     assert.strictEqual(url.origin + url.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
     const p = url.searchParams;
     assert.deepEqual([p.get('client_id'), p.get('redirect_uri'), p.get('scope'), p.get('access_type'), p.get('prompt')],
       ['cid', 'https://crm.x/api/crm/google/callback', 'https://www.googleapis.com/auth/gmail.readonly', 'offline', 'consent']);
     assert.strictEqual(p.get('state').length, 40);
     assert.throws(() => crm.googleCallback('CODE', 'wrong'), /Invalid or expired OAuth state/);
-    const url2 = new URL(crm.googleAuthUrl('u1'));
+    assert.strictEqual(crm.kvGet('google:oauth_state', null).state, p.get('state'), 'unrelated callback cannot consume state');
+    const url2 = new URL(crm.googleAuthUrl(admin.id));
     crm.googleCallback('CODE', url2.searchParams.get('state'));
     assert.strictEqual(tokenCalls[0].code, 'CODE');
     assert.strictEqual(tokenCalls[0].redirect_uri, 'https://crm.x/api/crm/google/callback');
@@ -144,10 +146,11 @@ describe('Gmail OAuth', () => {
   });
 
   test('expired state, missing client id, and missing refresh token', () => {
-    const { crm } = gmailRuntime();
+    const { crm, rt } = gmailRuntime();
+    const admin = authUser(rt.app, { role: 'administrator' });
     crm.kvSet('google:oauth_state', { state: 's', exp: Date.now() - 1 });
     assert.throws(() => crm.googleCallback('CODE', 's'), /Invalid or expired/);
-    crm.kvSet('google:oauth_state', { state: 's', exp: Date.now() + 10000 });
+    crm.kvSet('google:oauth_state', { state: 's', user: admin.id, collection: 'users', exp: Date.now() + 10000 });
     assert.throws(() => crm.googleCallback('NOREFRESH', 's'), /did not return a refresh token/);
     assert.throws(() => createRuntime().lib().googleAuthUrl('u'), /GOOGLE_CLIENT_ID is not set/);
   });
@@ -268,4 +271,21 @@ test('Gmail token store encrypts, migrates legacy JSON, rotates, and fails close
   const invalid = stored(); invalid.set('value', 'not-json'); rt.app.save(invalid);
   assert.throws(() => crm.kvGet('google:tokens', null), /invalid/);
   assert.equal(raw(), 'not-json');
+});
+
+test('OAuth callback refuses removed, demoted and flagged administrators', () => {
+  for (const mode of ['removed', 'demoted', 'temporary']) {
+    const { rt, crm, tokenCalls } = gmailRuntime();
+    const admin = authUser(rt.app, { role: 'administrator' });
+    const state = new URL(crm.googleAuthUrl(admin.id)).searchParams.get('state');
+    if (mode === 'removed') rt.app.delete(admin);
+    else {
+      admin.set(mode === 'demoted' ? 'role' : 'must_change_password', mode === 'demoted' ? 'salesperson' : true);
+      rt.app.save(admin);
+    }
+    assert.throws(() => crm.googleCallback('CODE', state), ForbiddenError);
+    assert.equal(tokenCalls.length, 0);
+    assert.equal(crm.kvGet('google:tokens', null), null);
+    assert.equal(crm.kvGet('google:oauth_state', null), null);
+  }
 });
