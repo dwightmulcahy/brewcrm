@@ -216,3 +216,10 @@ python scripts/diff_coverage.py web origin/main coverage/e2e/lcov.info
 
 CI logs identify uncovered lines. JS uses c8 line records, including
 structural lines. Add instrumentation before introducing unreported sources.
+
+The Docker CI partition builds amd64 for hardened Chromium and API tests
+and validates the arm64 build under QEMU without publishing. The smoke
+suite exercises login, account creation, activity and role boundaries.
+Run PB_BIN=$(scripts/fetch-pocketbase.sh) npm run test:backup to upgrade
+a disposable pre-role installation and check encrypted archive recovery.
+Run python -m pytest tests/test_build.py for offline launcher and metadata checks.
