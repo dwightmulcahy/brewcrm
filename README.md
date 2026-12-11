@@ -223,3 +223,8 @@ suite exercises login, account creation, activity and role boundaries.
 Run PB_BIN=$(scripts/fetch-pocketbase.sh) npm run test:backup to upgrade
 a disposable pre-role installation and check encrypted archive recovery.
 Run python -m pytest tests/test_build.py for offline launcher and metadata checks.
+
+Use Language / Idioma on the sign-in page or above the current view.
+Switching reloads the page, so save edits first. The browser remembers
+the selection. Untranslated keys fall back to English. Account names,
+notes and other user content retain their original text.

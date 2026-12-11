@@ -70,6 +70,10 @@ Runs on a single computer without Docker.
    to add sales users, then http://127.0.0.1:8080/ to use the app.
 
 Data is stored in \`pb_data/\`. Back it up.
+
+## Edición sin conexión
+
+Descarga PocketBase ${pbVersion} para tu sistema, verifica el archivo con checksums.txt y coloca el ejecutable en esta carpeta. Configura las claves opcionales en .env o en las variables de entorno de Windows. Crea el administrador con el comando del paso 3, inicia start.sh o start.cmd y abre las direcciones del paso 4. Elige Español en la pantalla de acceso. Haz copias de seguridad de pb_data/.
 `);
 }
 

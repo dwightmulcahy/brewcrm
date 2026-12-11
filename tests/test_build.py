@@ -80,3 +80,9 @@ def test_changelog_placeholder_or_bundled_notes(tmp_path):
         src.unlink()
     html = (out / "pb_public" / "index.html").read_text()
     assert 'src="whats-new.js" data-src="changelog.json"' in html and "data-whats-new" in html
+
+
+def test_offline_spanish_instructions(tmp_path):
+    subprocess.run(["node", "scripts/build.mjs", "offline"], cwd=ROOT,
+                   env={**os.environ, "OUT_DIR": str(tmp_path)}, check=True)
+    assert "Edición sin conexión" in (tmp_path / "OFFLINE.md").read_text()
