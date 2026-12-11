@@ -237,3 +237,10 @@ dialog h2 { margin-bottom: 12px; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
+
+.sales-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:1rem; margin:1rem 0 }
+.sales-grid > * { min-width:0; overflow-wrap:anywhere }
+.sales-grid select, .sales-grid input { width:100%; min-width:0 }
+.sale-bar { margin:.9rem 0; font-variant-numeric:tabular-nums }
+.sale-bar div { margin-top:.4rem; background:#85959128; border-radius:5px; overflow:hidden }
+.sale-bar i { display:block; height:1rem }

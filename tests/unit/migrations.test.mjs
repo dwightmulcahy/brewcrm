@@ -37,7 +37,7 @@ function makeApp() {
 
 function loadMigration(file) {
   const steps = {};
-  const ctx = vm.createContext({ Collection, BoolField, SelectField, migrate: (up, down) => { steps.up = up; steps.down = down; } });
+  const ctx = vm.createContext({ Collection, BoolField, SelectField, TextField: class { constructor(cfg) { Object.assign(this, cfg); } }, migrate: (up, down) => { steps.up = up; steps.down = down; } });
   const abs = path.join(ROOT, 'pb_migrations', file);
   vm.compileFunction(fs.readFileSync(abs, 'utf8'), [], { filename: abs, parsingContext: ctx })();
   return steps;
@@ -100,4 +100,16 @@ test('role migration preserves shared access and restricts destructive actions',
   migration.down(app);
   assert.equal(app.cols.get('users').fields.getByName('role'), undefined);
   for (const name of CRM) assert.equal(app.cols.get(name).deleteRule, app.cols.get(name).updateRule);
+});
+
+test('stage history migration preserves the stage field on rollback', () => {
+  const app = makeApp();
+  loadMigration('1730700000_init_crm.js').up(app);
+  const m = loadMigration('1731000000_stage_history.js');
+  const fields = app.cols.get('deals').fields;
+  m.up(app);
+  assert.ok(fields.getByName('stage_history'));
+  m.down(app);
+  assert.ok(fields.getByName('stage'));
+  assert.ok(!fields.getByName('stage_history'));
 });

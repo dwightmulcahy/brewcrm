@@ -320,13 +320,13 @@ describe('record hooks', () => {
     rt.app.save(d2);
     const upd = recordHook('onRecordUpdate', 'deals')[0];
     const same = rt.app.findRecordById('deals', d2.id);
-    same.set('stage_changed_at', 'KEEP');
+    same.set('stage_changed_at', 'forged');
     upd(requestEvent({ record: same }));
-    assert.strictEqual(same.get('stage_changed_at'), 'KEEP');
+    assert.strictEqual(same.get('stage_changed_at'), d2.get('stage_changed_at'));
     const moved = rt.app.findRecordById('deals', d2.id);
     moved.set('stage', 'lost');
     upd(requestEvent({ record: moved }));
-    assert.notStrictEqual(moved.get('stage_changed_at'), d2.get('stage_changed_at'));
+    assert.equal(JSON.parse(moved.get('stage_history'))[0].stage, 'proposal');
   });
 
   test('accounts: relinking POS resets backfill; owner stamp for accounts and deals', () => {

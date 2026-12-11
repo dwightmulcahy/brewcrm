@@ -256,13 +256,21 @@ onRecordAfterCreateSuccess((e) => {
 
 onRecordCreate((e) => {
   if (!e.record.getString("stage")) e.record.set("stage", "prospect");
+  e.record.set("stage_history", "[]");
   e.record.set("stage_changed_at", new Date().toISOString());
   e.next();
 }, "deals");
 
 onRecordUpdate((e) => {
   const before = e.record.original().getString("stage");
-  if (before !== e.record.getString("stage")) e.record.set("stage_changed_at", new Date().toISOString());
+  const original = e.record.original();
+  const history = JSON.parse(original.getString("stage_history") || "[]");
+  const entered = original.getString("stage_changed_at");
+  const changed = before !== e.record.getString("stage");
+  const now = new Date().toISOString();
+  if (changed) history.push({ stage: before, entered, exited: now });
+  e.record.set("stage_history", JSON.stringify(history));
+  e.record.set("stage_changed_at", changed ? now : entered);
   e.next();
 }, "deals");
 
