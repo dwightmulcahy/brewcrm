@@ -7,18 +7,46 @@ pb.autoCancellation(false);
 const spanish = localStorage.getItem("brewcrm.language") === "es";
 const locale = spanish ? "es-CR" : "en-CR";
 const messages = {
-  "Wholesale": "Venta mayorista", "Potential":"Potencial", "Committed":"Confirmado",
-  "Fulfilled":"Entregado", "Cancelled":"Cancelado", "Receipt":"Recibo", "Refresh":"Actualizar",
-  "Capacity":"Capacidad", "Schedule":"Programa", "Availability":"Disponibilidad",
-  "Import CSV":"Importar CSV", "Export CSV":"Exportar CSV", "Preview":"Vista previa", "Import":"Importar",
-  "Column mapping":"Asignar columnas", "Invalid rows":"Filas inválidas", "Merge accounts":"Combinar cuentas",
-  "Keep":"Conservar", "Remove duplicate":"Quitar duplicado", "Merge":"Combinar",
-  "Move related records and delete the duplicate?":"¿Mover los registros relacionados y eliminar el duplicado?",
-  "Previous":"Anterior", "Next":"Siguiente", "Mine":"Mis cuentas", "Unassigned":"Sin asignar", "Owner":"Responsable",
-  "Products": "Productos", "Add product": "Agregar producto", "Product history": "Historial de productos",
-  "Active": "Activo", "Inactive": "Inactivo", "Package": "Presentación", "Source": "Origen",
-  "Brewed": "Elaborado", "Resold": "Reventa", "Quote": "Cotización", "Quantity": "Cantidad",
-  "Currency": "Moneda", "Tap on": "Conectar barril", "Tap off": "Retirar barril",
+  "Wholesale": "Venta mayorista",
+  "Potential": "Potencial",
+  "Committed": "Confirmado",
+  "Fulfilled": "Entregado",
+  "Cancelled": "Cancelado",
+  "Receipt": "Recibo",
+  "Refresh": "Actualizar",
+  "Capacity": "Capacidad",
+  "Schedule": "Programa",
+  "Availability": "Disponibilidad",
+  "Import CSV": "Importar CSV",
+  "Export CSV": "Exportar CSV",
+  "Preview": "Vista previa",
+  "Import": "Importar",
+  "Column mapping": "Asignar columnas",
+  "Invalid rows": "Filas inválidas",
+  "Merge accounts": "Combinar cuentas",
+  "Keep": "Conservar",
+  "Remove duplicate": "Quitar duplicado",
+  "Merge": "Combinar",
+  "Move related records and delete the duplicate?": "¿Mover los registros relacionados y eliminar el duplicado?",
+  "Previous": "Anterior",
+  "Next": "Siguiente",
+  "Mine": "Mis cuentas",
+  "Unassigned": "Sin asignar",
+  "Owner": "Responsable",
+  "Products": "Productos",
+  "Add product": "Agregar producto",
+  "Product history": "Historial de productos",
+  "Active": "Activo",
+  "Inactive": "Inactivo",
+  "Package": "Presentación",
+  "Source": "Origen",
+  "Brewed": "Elaborado",
+  "Resold": "Reventa",
+  "Quote": "Cotización",
+  "Quantity": "Cantidad",
+  "Currency": "Moneda",
+  "Tap on": "Conectar barril",
+  "Tap off": "Retirar barril",
   "Personal mailbox": "Buzón personal",
   "Link my mailbox": "Vincular mi buzón",
   "Import activity": "Importar actividad",
@@ -222,7 +250,124 @@ const messages = {
   "In 2 days": "En 2 días",
   "In a week": "En una semana",
   "In 2 weeks": "En 2 semanas",
-  "In a month": "En un mes"
+  "In a month": "En un mes",
+  "Not set up.": "Sin configurar.",
+  "Sign in to see build and server details.": "Inicia sesión para ver detalles de la versión y el servidor.",
+  "You signed in with a temporary password from your admin. Pick your own to continue.": "Ingresaste con una contraseña temporal. Elige una nueva para continuar.",
+  "Drag a card to move it, or change its stage on the card.": "Arrastra una tarjeta o cambia la etapa en la tarjeta.",
+  "Follow up": "Seguimiento",
+  "Next:": "Siguiente:",
+  "Nothing due this week. Log an activity with a follow-up date to schedule one.": "No hay vencimientos esta semana. Registra una actividad con una fecha de seguimiento.",
+  "Last activity": "Última actividad",
+  "Bars, restaurants, hotels and shops you sell to or want to.": "Bares, restaurantes, hoteles y tiendas actuales y potenciales.",
+  "Add a contact with an email address so Gmail threads are logged here automatically.": "Agrega un contacto con correo electrónico para registrar aquí los mensajes de Gmail.",
+  "Lost:": "Motivo:",
+  "Follow-up set for": "Seguimiento programado para",
+  "Value per month": "Valor por mes",
+  "Receipts in Loyverse with this customer attached will update order history and move the deal stage.": "Los recibos de este cliente en Loyverse actualizarán el historial de pedidos y la etapa.",
+  "No matching customers. Add the customer in Loyverse Back Office → Customers first.": "No hay coincidencias. Agrega el cliente en Loyverse Back Office → Clientes.",
+  "Find bars, restaurants and shops near you on Google Maps, then turn the good ones into accounts.": "Busca negocios cercanos en Google Maps y convierte los prospectos en cuentas.",
+  "Signed in as": "Sesión iniciada como",
+  "Last sync:": "Última sincronización:",
+  "Configured. Receipts for linked accounts sync every hour.": "Configurado. Los recibos de las cuentas vinculadas se sincronizan cada hora.",
+  "Searches this month:": "Búsquedas este mes:",
+  "Phone lookups this month:": "Consultas telefónicas este mes:",
+  "Caps stay below Google's free monthly allowance. Change them in .env.": "Los límites respetan la cuota gratuita mensual de Google. Se cambian en .env.",
+  "On. \"Forgot password?\" emails a reset link from": "Activo. Los enlaces de recuperación se envían desde",
+  "Or set up mail in the": "También puedes configurar el correo en el",
+  "admin dashboard": "panel de administración",
+  "Add sales users, export data and schedule backups in the": "Agrega vendedores, exporta datos y programa copias de seguridad en el",
+  "Build details copied": "Detalles de versión copiados",
+  "Couldn't copy. Select the text instead.": "No se pudo copiar. Selecciona el texto.",
+  "Why was it lost? (optional)": "¿Por qué se perdió? (opcional)",
+  "Loyverse customer unlinked": "Cliente de Loyverse desvinculado",
+  "Loyverse customer linked. Importing receipts…": "Cliente vinculado. Importando recibos…",
+  "Contact details added": "Datos de contacto agregados",
+  "Google has no phone or website for this place": "Google no tiene teléfono ni sitio web para este lugar",
+  "Gmail connected": "Gmail conectado",
+  "No activity yet": "Aún sin actividad",
+  "Due": "Pendiente",
+  "Scheduled": "Programado",
+  "New": "Nuevo",
+  "Converted": "Convertido",
+  "Dismissed": "Descartado",
+  "No new leads. Search above to find places in your area.": "Sin prospectos nuevos. Busca negocios en tu zona.",
+  "Nothing here yet.": "Aún no hay datos.",
+  "never": "nunca",
+  "Not connected. Connect to log emails with your contacts automatically (read-only access).": "Sin conexión. Conecta tu cuenta para registrar correos automáticamente con acceso de solo lectura.",
+  "Connected as": "Conectado como",
+  "log emails with your contacts": "registrar correos de tus contactos",
+  "pull order history": "importar pedidos",
+  "search Google Maps for leads": "buscar prospectos en Google Maps",
+  "email password-reset links": "enviar enlaces de recuperación",
+  "Invalid product": "Producto inválido",
+  "Invalid price": "Precio inválido",
+  "Invalid product event": "Operación de producto inválida",
+  "Receipt required": "Se requiere el recibo",
+  "Invalid reminder settings": "Configuración de recordatorios inválida",
+  "Manager required": "Se requiere un gerente",
+  "Unexpected CSV quote": "Comillas inesperadas en el CSV",
+  "Map the name column": "Asigna la columna de nombre",
+  "Duplicate headers": "Encabezados repetidos",
+  "Conflicting external links": "Los identificadores externos no coinciden",
+  "Choose two accounts": "Elige dos cuentas distintas",
+  "Mapped house beer required": "Se requiere una cerveza propia vinculada",
+  "Mailbox sync failed. Reconnect Gmail and retry.": "No se pudo sincronizar el buzón. Vuelve a conectar Gmail.",
+  "Query too short.": "Escribe una búsqueda más larga.",
+  "Invalid demand state": "Estado de demanda inválido",
+  "No activity yet.": "Aún no hay actividad.",
+  "Amount out of range": "Monto fuera de rango",
+  "Each one is marked below.": "Se indican a continuación.",
+  "Emails to and from your contacts are logged every 15 minutes.": "Los correos de tus contactos se registran cada 15 minutos.",
+  "Until then, reset a password by setting a temporary one for the user in the admin dashboard.": "Mientras tanto, asigna una contraseña temporal en el panel de administración.",
+  "has a BrewCRM account, a reset link is on its way. It works for 30 minutes.": "tiene una cuenta de BrewCRM, recibirá un enlace válido por 30 minutos.",
+  "restaurant": "restaurante",
+  "cafe": "cafetería",
+  "retail": "tienda",
+  "supermarket": "supermercado",
+  "event": "evento",
+  "distributor": "distribuidor",
+  "other": "otro",
+  "from them": "entrante",
+  "from us": "saliente",
+  "deal": "oportunidad",
+  "deals": "oportunidades",
+  "Linked": "Vinculado",
+  "Lead status": "Estado del prospecto",
+  "Met the owner, left samples of the IPA, wants a quote for 2 taps": "Conocí al dueño, dejé muestras de IPA y pidió cotización para dos grifos",
+  "Owner, bar manager…": "Propietario, gerente…",
+  "2 taps, seasonal rotation": "Dos grifos, rotación de temporada",
+  "Search by name, email, phone or code": "Buscar por nombre, correo, teléfono o código",
+  "bar": "bar",
+  "hotel": "hotel",
+  "draft": "barril",
+  "can": "lata",
+  "sixtel": "sexto de barril",
+  "brewed": "elaborado",
+  "resold": "reventa",
+  "quote": "cotización",
+  "tap_on": "conexión",
+  "tap_off": "retiro",
+  "potential": "potencial",
+  "committed": "confirmado",
+  "fulfilled": "entregado",
+  "cancelled": "cancelado",
+  "disabled": "desactivado",
+  "unconfigured": "sin configurar",
+  "unavailable": "no disponible",
+  "stale": "datos vencidos",
+  "stale-pos": "ventas sin actualizar",
+  "rejected": "rechazado",
+  "invalid": "respuesta inválida",
+  "Last activity ": "Última actividad ",
+  "Next: ": "Siguiente: ",
+  "None recorded": "Sin registros",
+  "No matching customers.": "No hay clientes coincidentes.",
+  "Gmail is not connected.": "Gmail no está conectado.",
+  "Could not reach Loyverse": "No se pudo contactar con Loyverse",
+  "Loyverse rejected the access token (401). Check LOYVERSE_ACCESS_TOKEN.": "Loyverse rechazó el token (401). Revisa LOYVERSE_ACCESS_TOKEN.",
+  "Loyverse API requires an active subscription/Integrations add-on (402).": "La API de Loyverse requiere una suscripción activa de integraciones (402).",
+  "Loyverse rate limit: try again in a few minutes.": "Se alcanzó el límite de Loyverse. Vuelve a intentar en unos minutos."
 };
 const tr = key => spanish && Object.hasOwn(messages, key) ? messages[key] : key;
 document.documentElement.lang = locale;
@@ -311,8 +456,8 @@ const options = (pairs, sel) => pairs.map(([v, l]) => `<option value="${esc(v)}"
 
 // Missing .env setting: same red callout everywhere
 function envWarning(vars, purpose) {
-  const names = vars.map((v) => `<code>${esc(v)}</code>`).join(vars.length === 2 ? " and " : ", ");
-  return `<div class="env-warn" role="alert"><strong>Not set up.</strong> Add ${names} to <code>.env</code> and restart the container to ${esc(purpose)}.</div>`;
+  const names = vars.map((v) => `<code>${esc(v)}</code>`).join(vars.length === 2 ? (spanish ? " y " : " and ") : ", ");
+  return `<div class="env-warn" role="alert"><strong>${tr("Not set up.")}</strong> ${spanish ? "Agrega" : "Add"} ${names} ${spanish ? "a" : "to"} <code>.env</code> ${spanish ? "y reinicia el contenedor para" : "and restart the container to"} ${esc(purpose)}.</div>`;
 }
 
 // ---------------------------------------------------------------- dialog
@@ -397,7 +542,7 @@ async function openAbout() {
     <div class="about">
       <h2><img src="logo-mark.svg" alt="" width="28" height="35"> BrewCRM</h2>
       <dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${k === "Commit" ? `<a href="${REPO_URL}/commit/${esc(v)}" target="_blank" rel="noopener"><code>${esc(v)}</code></a>` : esc(v)}</dd>`).join("")}</dl>
-      ${signedIn ? "" : `<p class="muted small">Sign in to see build and server details.</p>`}
+      ${signedIn ? "" : `<p class="muted small">${tr("Sign in to see build and server details.")}</p>`}
       <p class="about-links"><a href="${notes}" target="_blank" rel="noopener">${info.version === "dev" ? "Recent changes" : "Release notes"}</a> · <a href="${REPO_URL}/issues/new" target="_blank" rel="noopener">${tr("Report a problem")}</a></p>
       <div class="dlg-actions">
         <button type="button" class="btn" data-copy>${tr("Copy details")}</button>
@@ -405,7 +550,7 @@ async function openAbout() {
       </div>
     </div>`);
   $("[data-copy]", dlg).addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(text); toast("Build details copied"); } catch (_) { toast("Couldn't copy. Select the text instead.", true); }
+    try { await navigator.clipboard.writeText(text); toast(tr("Build details copied")); } catch (_) { toast(tr("Couldn't copy. Select the text instead."), true); }
   });
 }
 fetch("version.json", { cache: "no-store" })
@@ -499,7 +644,7 @@ function renderForcedChange() {
   app.innerHTML = `
     <form class="login form" id="forceForm">
       <h1>${tr("Choose your password")}</h1>
-      <p class="muted">You signed in with a temporary password from your admin. Pick your own to continue.</p>
+      <p class="muted">${tr("You signed in with a temporary password from your admin. Pick your own to continue.")}</p>
       <label>${tr("Temporary password")}<input name="oldPassword" type="password" autocomplete="current-password" required></label>
       ${fields.html}
       <button class="btn btn-primary" type="submit">${tr("Save password")}</button>
@@ -548,7 +693,7 @@ async function renderForgot() {
     app.innerHTML = `
       <div class="login form">
         <h1>${tr("Check your email")}</h1>
-        <p>If <strong>${esc(f.email)}</strong> has a BrewCRM account, a reset link is on its way. It works for 30 minutes.</p>
+        <p>${spanish ? "Si" : "If"} <strong>${esc(f.email)}</strong> ${tr("has a BrewCRM account, a reset link is on its way. It works for 30 minutes.")}</p>
         <a class="btn" href="#/">${tr("Back to sign in")}</a>
       </div>`;
   });
@@ -669,7 +814,7 @@ route("pipeline", async () => {
   const deals = await pb.collection("deals").getFullList({ expand: "account", sort: "next_followup_at,-updated" });
   app.innerHTML = `
     <div class="page-head">
-      <div><h1>${tr("Pipeline")}</h1><p>Drag a card to move it, or change its stage on the card.</p></div>
+      <div><h1>${tr("Pipeline")}</h1><p>${tr("Drag a card to move it, or change its stage on the card.")}</p></div>
       <div class="row">
         <input id="pf" type="search" placeholder="${tr("Filter by account or area")}" aria-label="${tr("Filter pipeline")}" style="width:240px">
         <label class="row small" style="display:flex"><input type="checkbox" id="showLost" style="width:auto;min-height:0"> ${tr("Show lost")}</label>
@@ -690,7 +835,7 @@ route("pipeline", async () => {
         <section class="col" data-stage="${s}" style="${stageStyle(s)}" aria-label="${label}">
           <header class="col-head">
             <h3>${label}</h3>
-            <div class="meta">${items.length} ${items.length === 1 ? "deal" : "deals"}${total ? " · " + esc(total) : ""}${liters ? " · " + liters + " L/mo" : ""}</div>
+            <div class="meta">${items.length} ${items.length === 1 ? tr("deal") : tr("deals")}${total ? " · " + esc(total) : ""}${liters ? " · " + liters + " L/mo" : ""}</div>
           </header>
           <div class="col-body">
             ${items.map((d) => `
@@ -698,8 +843,8 @@ route("pipeline", async () => {
                 <a class="name" href="#/account/${d.account}" draggable="false">${esc(d.expand?.account?.name || "—")}</a>
                 <div class="sub">${esc(d.title || "")}${d.expand?.account?.area ? " · " + esc(d.expand.account.area) : ""}</div>
                 ${d.value || d.est_liters_month ? `<div class="sub">${d.value ? esc(fmtMoney(d.value, d.currency || STATUS.currency)) : ""}${d.value && d.est_liters_month ? " · " : ""}${d.est_liters_month ? d.est_liters_month + " L/mo" : ""}</div>` : ""}
-                ${d.next_followup_at ? `<div class="sub ${isOverdue(d.next_followup_at) ? "due" : ""}">Follow up ${esc(fmtDate(d.next_followup_at))}</div>` : ""}
-                ${d.next_step ? `<div class="sub">Next: ${esc(d.next_step)}</div>` : ""}
+                ${d.next_followup_at ? `<div class="sub ${isOverdue(d.next_followup_at) ? "due" : ""}">${tr("Follow up")} ${esc(fmtDate(d.next_followup_at))}</div>` : ""}
+                ${d.next_step ? `<div class="sub">${tr("Next:")} ${esc(d.next_step)}</div>` : ""}
                 <select aria-label="Stage for ${esc(d.expand?.account?.name || "")}" data-stage-select="${d.id}">${options(STAGES, d.stage)}</select>
               </article>`).join("") || `<p class="muted small" style="padding:4px">${tr("No deals here.")}</p>`}
           </div>
@@ -712,7 +857,7 @@ route("pipeline", async () => {
     if (!d || d.stage === stage) return;
     let extra = {};
     if (stage === "lost") {
-      const reason = prompt("Why was it lost? (optional)");
+      const reason = prompt(tr("Why was it lost? (optional)"));
       if (reason === null) return draw();
       extra.lost_reason = reason;
     }
@@ -804,7 +949,7 @@ route("followups", async () => {
         <div class="item">
           <div>
             <a class="title" href="#/account/${r.account.id}">${esc(r.account.name)}</a>
-            <div class="small ${isOverdue(r.at) ? "due" : "muted"}">${isOverdue(r.at) ? "Due" : "Scheduled"} ${esc(fmtDateTime(r.at))}</div>
+            <div class="small ${isOverdue(r.at) ? "due" : "muted"}">${isOverdue(r.at) ? tr("Due") : tr("Scheduled")} ${esc(fmtDateTime(r.at))}</div>
             ${r.deal ? `<div class="small"><span class="stage-pill" style="${stageStyle(r.deal.stage)}">${STAGE_LABEL[r.deal.stage]}</span> ${esc(r.deal.next_step || r.deal.title || "")}</div>` : ""}
           </div>
           <div class="actions">
@@ -813,14 +958,14 @@ route("followups", async () => {
             <button class="btn btn-sm" data-move="${rows.indexOf(r)}">${tr("Reschedule")}</button>
             <button class="btn btn-sm btn-primary" data-log="${r.account.id}">${tr("Log activity")}</button>
           </div>
-        </div>`).join("") || `<div class="empty">Nothing due this week. Log an activity with a follow-up date to schedule one.</div>`}
+        </div>`).join("") || `<div class="empty">${tr("Nothing due this week. Log an activity with a follow-up date to schedule one.")}</div>`}
     </div>
     <h2 style="margin:28px 0 10px">${tr("Going quiet")}</h2>
     <p class="muted" style="margin-top:-6px">${tr("No activity logged in 3 weeks.")}</p>
     <div class="list">
       ${stale.items.map((a) => `
         <div class="item">
-          <div><a class="title" href="#/account/${a.id}">${esc(a.name)}</a><div class="small muted">Last activity ${esc(fmtDate(a.last_touch_at))}${a.area ? " · " + esc(a.area) : ""}</div></div>
+          <div><a class="title" href="#/account/${a.id}">${esc(a.name)}</a><div class="small muted">${tr("Last activity")} ${esc(fmtDate(a.last_touch_at))}${a.area ? " · " + esc(a.area) : ""}</div></div>
           <div class="actions"><button class="btn btn-sm" data-log="${a.id}">${tr("Log activity")}</button></div>
         </div>`).join("") || `<div class="empty">${tr("Every account has recent activity.")}</div>`}
     </div>`;
@@ -854,7 +999,7 @@ route("accounts", async (_, qs) => {
   let page = 1, generation = 0;
   app.innerHTML = `
     <div class="page-head">
-      <div><h1>${tr("Accounts")}</h1><p>Bars, restaurants, hotels and shops you sell to or want to.</p></div>
+      <div><h1>${tr("Accounts")}</h1><p>${tr("Bars, restaurants, hotels and shops you sell to or want to.")}</p></div>
       <button class="btn btn-primary" id="newAcc" type="button">${tr("New account")}</button>
     </div>
     <div class="toolbar">
@@ -862,7 +1007,7 @@ route("accounts", async (_, qs) => {
       ${manager ? `<button id="importCsv" class="btn">${tr("Import CSV")}</button><button id="duplicates" class="btn">${tr("Merge accounts")}</button>` : ""}
       <select id="ownerFilter" aria-label="${tr("Owner")}"><option value="">${tr("All accounts")}</option><option value="mine">${tr("Mine")}</option><option value="none">${tr("Unassigned")}</option></select>
       <input id="aq" type="search" placeholder="${tr("Search name, area, address")}" value="${esc(qs.get("q") || "")}" aria-label="${tr("Search accounts")}">
-      <select id="at" aria-label="${tr("Type")}"><option value="">${tr("All types")}</option>${ACCOUNT_TYPES.map((t) => `<option>${t}</option>`).join("")}</select>
+      <select id="at" aria-label="${tr("Type")}"><option value="">${tr("All types")}</option>${ACCOUNT_TYPES.map((t) => `<option value="${t}">${tr(t)}</option>`).join("")}</select>
     </div>
     <div class="list" id="alist"></div>
     <div class="row"><button id="prevPage">${tr("Previous")}</button><span id="pages" aria-live="polite"></span><button id="nextPage">${tr("Next")}</button></div>`;
@@ -885,7 +1030,7 @@ route("accounts", async (_, qs) => {
         <div>
           <a class="title" href="#/account/${a.id}">${esc(a.name)}</a>
           <div class="small muted">${esc([a.type, a.area].filter(Boolean).join(" · "))}</div>
-          <div class="small muted">${a.last_touch_at ? "Last activity " + esc(fmtDate(a.last_touch_at)) : "No activity yet"}${a.order_count ? ` · ${a.order_count} orders, last ${esc(fmtDate(a.last_order_at))}` : ""}</div>
+          <div class="small muted">${a.last_touch_at ? tr("Last activity ") + esc(fmtDate(a.last_touch_at)) : tr("No activity yet")}${a.order_count ? ` · ${a.order_count} orders, last ${esc(fmtDate(a.last_order_at))}` : ""}</div>
         </div>
         <div class="actions"><button class="btn btn-sm" data-log="${a.id}">${tr("Log activity")}</button></div>
       </div>`).join("") || `<div class="empty">${tr("No accounts match. Add one, or convert a lead from the Leads page.")}</div>`;
@@ -965,12 +1110,12 @@ route("products", async () => {
   app.innerHTML = `<div class="page-head"><h1>${tr("Products")}</h1>
     ${manage ? `<button class="btn" id="addProduct">${tr("Add product")}</button>` : ""}</div>
     <div class="sales-grid">${products.map(p => `<section class="panel"><h2>${esc(p.name)}</h2>
-      <p>${esc(p.pack)} · ${esc(p.origin_kind)} · ${p.active ? tr("Active") : tr("Inactive")}</p>
+      <p>${esc(tr(p.pack))} · ${esc(tr(p.origin_kind))} · ${p.active ? tr("Active") : tr("Inactive")}</p>
       <p>CRC ${(p.crc_minor/100).toFixed(2)} · USD ${(p.usd_minor/100).toFixed(2)}</p>
       ${manage ? `<button class="btn" data-product="${p.id}">${tr("Edit")}</button>` : ""}</section>`).join("")}</div>`;
   const edit = p => openDialog(`<form class="form">
     <label>${tr("Name")}<input required name="name" value="${esc(p.name)}"></label>
-    <label>${tr("Package")}<select name="pack">${options(["draft","sixtel","can"].map(v=>[v,v]),p.pack)}</select></label>
+    <label>${tr("Package")}<select name="pack">${options(["draft","sixtel","can"].map(v=>[v,tr(v)]),p.pack)}</select></label>
     <label>${tr("Source")}<select name="origin_kind">${options([["brewed",tr("Brewed")],["resold",tr("Resold")]],p.origin_kind)}</select></label>
     <label>Loyverse item ID<input name="item_key" value="${esc(p.item_key)}"></label>
     <label>Loyverse variant ID<input name="variant_key" value="${esc(p.variant_key)}"></label>
@@ -1011,9 +1156,9 @@ async function productHistory(account) {
       <label>${tr("Receipt")}<input id="whReceipt" maxlength="100"></label>
       <button type="button" id="whSave">${tr("Save")}</button><button type="button" id="whRefresh">${tr("Refresh")}</button>
       <div id="whStatus" role="status"></div></details>` : ""}
-    ${events.map(e=>`<p>${esc(fmtDate(e.created))} · ${esc(e.kind)} · ${e.quantity} × ${esc(e.product_name)} (${esc(e.pack)}) · ${esc(e.currency)} ${(e.total_minor/100).toFixed(2)}</p>`).join("")}
+    ${events.map(e=>`<p>${esc(fmtDate(e.created))} · ${esc(tr(e.kind))} · ${e.quantity} × ${esc(e.product_name)} (${esc(tr(e.pack))}) · ${esc(e.currency)} ${(e.total_minor/100).toFixed(2)}</p>`).join("")}
     ${purchases.join("")}
-    <form class="form"><label>${tr("Products")}<select required name="product">${options(eligible.map(p=>[p.id,p.name+" · "+p.pack]))}</select></label>
+    <form class="form"><label>${tr("Products")}<select required name="product">${options(eligible.map(p=>[p.id,p.name+" · "+tr(p.pack)]))}</select></label>
     <label>${tr("Type")}<select name="kind">${options([["quote",tr("Quote")],["tap_on",tr("Tap on")],["tap_off",tr("Tap off")]])}</select></label>
     <label>${tr("Quantity")}<input required type="number" min="1" step="1" name="quantity" value="1"></label>
     <label>${tr("Currency")}<select name="currency"><option>CRC</option><option>USD</option></select></label>
@@ -1026,7 +1171,7 @@ async function productHistory(account) {
     const body = button.id === "whSave" ? {id,state:$("#whState",dlg).value,receipt:$("#whReceipt",dlg).value} : {};
     const result = await api("/v1/wholesale",{method:"POST",body});
     const status = $("#whStatus",dlg);
-    status.textContent = "BrewForecast · "+result.status;
+    status.textContent = "BrewForecast · "+tr(result.status);
     if (!result.data) return;
     const data = result.data;
     const demand = data.demand.find(row=>row.event_id===id);
@@ -1035,7 +1180,7 @@ async function productHistory(account) {
       ...data.schedule.map(b=>tr("Schedule")+" · #"+b.beer_id+" · "+b.ready_date),
       ...data.capacity.map(c=>tr("Capacity")+" · "+c.kind+" · "+c.capacity_ml+" ml"),
     ];
-    if (demand) rows.unshift(demand.state+" · "+demand.committed_ml+" ml");
+    if (demand) rows.unshift(tr(demand.state)+" · "+demand.committed_ml+" ml");
     for (const line of rows) {
       const p = document.createElement("p");
       p.textContent = line;
@@ -1056,7 +1201,7 @@ route("account", async (id) => {
     <div class="page-head">
       <div>
         <h1>${esc(a.name)}</h1>
-        <p>${esc([a.type, a.area].filter(Boolean).join(" · "))}${a.next_followup_at ? ` · <span class="${isOverdue(a.next_followup_at) ? "due" : ""}">Follow up ${esc(fmtDateTime(a.next_followup_at))}</span>` : ""}</p>
+        <p>${esc([a.type, a.area].filter(Boolean).join(" · "))}${a.next_followup_at ? ` · <span class="${isOverdue(a.next_followup_at) ? "due" : ""}">${tr("Follow up")} ${esc(fmtDateTime(a.next_followup_at))}</span>` : ""}</p>
       </div>
       <div class="row">
         <button class="btn" id="history">${tr("Product history")}</button>
@@ -1072,8 +1217,8 @@ route("account", async (id) => {
             ${a.address ? `<dt>${tr("Address")}</dt><dd>${esc(a.address)}${a.maps_url ? ` <a href="${esc(a.maps_url)}" target="_blank" rel="noopener">${tr("Map")}</a>` : ""}</dd>` : ""}
             ${a.phone ? `<dt>${tr("Phone")}</dt><dd><a href="tel:${esc(a.phone)}">${esc(a.phone)}</a> · <a href="${esc(waLink(a.phone))}" target="_blank" rel="noopener">WhatsApp</a></dd>` : ""}
             ${a.website ? `<dt>${tr("Website")}</dt><dd><a href="${esc(a.website)}" target="_blank" rel="noopener">${esc(a.website.replace(/^https?:\/\//, ""))}</a></dd>` : ""}
-            <dt>${tr("Orders (12 mo)")}</dt><dd>${a.order_count ? `${a.order_count} · ${esc(fmtMoney(a.order_total))} · last ${esc(fmtDate(a.last_order_at))}` : "None recorded"}</dd>
-            <dt>Loyverse</dt><dd>${a.pos_customer_id ? `Linked <button class="btn btn-sm" id="unlinkSq">${tr("Unlink")}</button>` : `<button class="btn btn-sm" id="linkSq">${tr("Link customer")}</button>`}</dd>
+            <dt>${tr("Orders (12 mo)")}</dt><dd>${a.order_count ? `${a.order_count} · ${esc(fmtMoney(a.order_total))} · last ${esc(fmtDate(a.last_order_at))}` : tr("None recorded")}</dd>
+            <dt>Loyverse</dt><dd>${a.pos_customer_id ? `${tr("Linked")} <button class="btn btn-sm" id="unlinkSq">${tr("Unlink")}</button>` : `<button class="btn btn-sm" id="linkSq">${tr("Link customer")}</button>`}</dd>
           </dl>
           ${a.notes ? `<p style="white-space:pre-wrap;margin:12px 0 0">${esc(a.notes)}</p>` : ""}
         </section>
@@ -1091,7 +1236,7 @@ route("account", async (id) => {
                 ${c.phone ? `<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a> ` : ""}
                 ${c.whatsapp || c.phone ? `<a href="${esc(waLink(c.whatsapp || c.phone))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
               </div>
-            </div>`).join("") || `<p class="muted small">Add a contact with an email address so Gmail threads are logged here automatically.</p>`}
+            </div>`).join("") || `<p class="muted small">${tr("Add a contact with an email address so Gmail threads are logged here automatically.")}</p>`}
         </section>
         <section class="panel">
           <div class="row" style="justify-content:space-between"><h3>${tr("Deals")}</h3><button class="btn btn-sm" id="addDeal">${tr("Add deal")}</button></div>
@@ -1101,8 +1246,8 @@ route("account", async (id) => {
                 <span><span class="stage-pill" style="${stageStyle(d.stage)}">${STAGE_LABEL[d.stage]}</span> ${esc(d.title || "")}</span>
                 <button class="btn btn-sm" data-edit-deal="${d.id}">${tr("Edit")}</button>
               </div>
-              <div class="small muted">${[d.value ? fmtMoney(d.value, d.currency || STATUS.currency) : "", d.est_liters_month ? d.est_liters_month + " L/mo" : "", d.next_step ? "Next: " + d.next_step : ""].filter(Boolean).map(esc).join(" · ")}</div>
-              ${d.stage === "lost" && d.lost_reason ? `<div class="small muted">Lost: ${esc(d.lost_reason)}</div>` : ""}
+              <div class="small muted">${[d.value ? fmtMoney(d.value, d.currency || STATUS.currency) : "", d.est_liters_month ? d.est_liters_month + " L/mo" : "", d.next_step ? tr("Next: ") + d.next_step : ""].filter(Boolean).map(esc).join(" · ")}</div>
+              ${d.stage === "lost" && d.lost_reason ? `<div class="small muted">${tr("Lost:")} ${esc(d.lost_reason)}</div>` : ""}
             </div>`).join("") || `<p class="muted small">${tr("No deals yet.")}</p>`}
         </section>
       </aside>
@@ -1111,11 +1256,11 @@ route("account", async (id) => {
         <ul class="timeline">
           ${touches.items.map((t) => `
             <li>
-              <div class="t-type">${esc(TOUCH_LABEL[t.type] || t.type)}<span class="dir">${t.direction === "in" ? "from them" : t.direction === "out" ? "from us" : ""}${t.source && t.source !== "manual" ? " · " + esc(t.source) : ""}</span></div>
+              <div class="t-type">${esc(TOUCH_LABEL[t.type] || t.type)}<span class="dir">${t.direction === "in" ? tr("from them") : t.direction === "out" ? tr("from us") : ""}${t.source && t.source !== "manual" ? " · " + esc(t.source) : ""}</span></div>
               <div>
                 <div class="t-when">${esc(fmtDateTime(t.occurred_at))}${t.expand?.contact ? " · " + esc(t.expand.contact.name) : ""}${t.expand?.user ? " · " + esc(t.expand.user.name || t.expand.user.email) : ""}</div>
                 <div style="white-space:pre-wrap">${t.type === "order" && t.amount ? "<strong>" + esc(fmtMoney(t.amount)) + "</strong> " : ""}${esc(t.summary || "")}</div>
-                ${t.next_followup_at ? `<div class="small muted">Follow-up set for ${esc(fmtDateTime(t.next_followup_at))}</div>` : ""}
+                ${t.next_followup_at ? `<div class="small muted">${tr("Follow-up set for")} ${esc(fmtDateTime(t.next_followup_at))}</div>` : ""}
                 <div class="row small">
                   ${t.link ? `<a href="${esc(t.link)}" target="_blank" rel="noopener">${tr("Open in Gmail")}</a>` : ""}
                   ${t.source === "manual" ? `<button class="btn btn-sm btn-danger" data-del-touch="${t.id}">${tr("Delete")}</button>` : ""}
@@ -1142,7 +1287,7 @@ route("account", async (id) => {
   const link = $("#linkSq");
   if (link) link.addEventListener("click", () => posLinkDialog(a, reload));
   const unlink = $("#unlinkSq");
-  if (unlink) unlink.addEventListener("click", async () => { await busy(unlink, () => pb.collection("accounts").update(id, { pos_customer_id: "" })); toast("Loyverse customer unlinked"); reload(); });
+  if (unlink) unlink.addEventListener("click", async () => { await busy(unlink, () => pb.collection("accounts").update(id, { pos_customer_id: "" })); toast(tr("Loyverse customer unlinked")); reload(); });
 });
 
 // ---------------------------------------------------------------- dialogs
@@ -1180,7 +1325,7 @@ async function touchDialog(accountId, done) {
         <label>${tr("Contact")}<select name="contact" id="tContact">${o.c}</select></label>
         <label>${tr("Deal")}<select name="deal" id="tDeal">${o.d}</select></label>
       </div>
-      <label>${tr("What happened")}<textarea name="summary" placeholder="Met the owner, left samples of the IPA, wants a quote for 2 taps"></textarea></label>
+      <label>${tr("What happened")}<textarea name="summary" placeholder="${tr("Met the owner, left samples of the IPA, wants a quote for 2 taps")}"></textarea></label>
       <label>${tr("Next follow-up")}<input type="datetime-local" name="next_followup_at"></label>
       <div class="chips" aria-label="Quick follow-up">
         ${[[2, tr("In 2 days")], [7, tr("In a week")], [14, tr("In 2 weeks")], [30, tr("In a month")]].map(([n, l]) => `<button type="button" class="chip" data-fu="${n}">${l}</button>`).join("")}
@@ -1213,7 +1358,7 @@ function accountDialog(a, done) {
       <h2>${a.id ? tr("Edit account") : tr("New account")}</h2>
       <label>${tr("Name")}<input name="name" required value="${esc(a.name)}"></label>
       <div class="grid-2">
-        <label>${tr("Type")}<select name="type">${options(ACCOUNT_TYPES.map((t) => [t, t]), a.type || "bar")}</select></label>
+        <label>${tr("Type")}<select name="type">${options(ACCOUNT_TYPES.map((t) => [t, tr(t)]), a.type || "bar")}</select></label>
         <label>${tr("Area (canton / town)")}<input name="area" value="${esc(a.area)}"></label>
       </div>
       <label>${tr("Address")}<input name="address" value="${esc(a.address)}"></label>
@@ -1235,7 +1380,7 @@ function accountDialog(a, done) {
   });
   const del = $("#delAcc");
   if (del) del.addEventListener("click", async () => {
-    if (!confirm(`Delete ${a.name} with its contacts, deals and activity? This cannot be undone.`)) return;
+    if (!confirm(spanish ? `¿Eliminar ${a.name} y sus contactos, oportunidades y actividad? No se puede deshacer.` : `Delete ${a.name} with its contacts, deals and activity? This cannot be undone.`)) return;
     await busy(del, () => pb.collection("accounts").delete(a.id));
     $("#dlg").close(); toast(tr("Account deleted")); location.hash = "#/accounts";
   });
@@ -1248,7 +1393,7 @@ function contactDialog(accountId, c, done) {
       <h2>${c.id ? tr("Edit contact") : tr("Add contact")}</h2>
       <div class="grid-2">
         <label>${tr("Name")}<input name="name" required value="${esc(c.name)}"></label>
-        <label>${tr("Role")}<input name="role" placeholder="Owner, bar manager…" value="${esc(c.role)}"></label>
+        <label>${tr("Role")}<input name="role" placeholder="${tr("Owner, bar manager…")}" value="${esc(c.role)}"></label>
       </div>
       <label>${tr("Email")}<input name="email" type="email" value="${esc(c.email)}"></label>
       <div class="grid-2">
@@ -1287,12 +1432,12 @@ async function dealDialog(accountId, d, done) {
       <h2>${d.id ? tr("Edit deal") : tr("New deal")}</h2>
       ${picker}
       <div class="grid-2">
-        <label>${tr("Title")}<input name="title" placeholder="2 taps, seasonal rotation" value="${esc(d.title)}"></label>
+        <label>${tr("Title")}<input name="title" placeholder="${tr("2 taps, seasonal rotation")}" value="${esc(d.title)}"></label>
         <label>${tr("Stage")}<select name="stage">${options(STAGES, d.stage || "prospect")}</select></label>
       </div>
       <div class="grid-2">
         <label>${tr("Currency")}<select name="currency">${options([["CRC","CRC"],["USD","USD"]],d.currency || STATUS.currency)}</select></label>
-        <label>Value per month<input name="value" type="number" min="0" step="any" value="${d.value ?? ""}"></label>
+        <label>${tr("Value per month")}<input name="value" type="number" min="0" step="any" value="${d.value ?? ""}"></label>
         <label>${tr("Est. liters per month")}<input name="est_liters_month" type="number" min="0" step="any" value="${d.est_liters_month ?? ""}"></label>
       </div>
       <label>${tr("Next step")}<input name="next_step" value="${esc(d.next_step)}"></label>
@@ -1320,8 +1465,8 @@ function posLinkDialog(a, done) {
   const dlg = openDialog(`
     <form class="form">
       <h2>${tr("Link Loyverse customer")}</h2>
-      <p class="muted" style="margin:0">Receipts in Loyverse with this customer attached will update order history and move the deal stage.</p>
-      <div class="row"><input id="sqq" placeholder="Search by name, email, phone or code" value="${esc(a.name)}" style="flex:1"><button type="button" class="btn" id="sqgo">${tr("Search")}</button></div>
+      <p class="muted" style="margin:0">${tr("Receipts in Loyverse with this customer attached will update order history and move the deal stage.")}</p>
+      <div class="row"><input id="sqq" placeholder="${tr("Search by name, email, phone or code")}" value="${esc(a.name)}" style="flex:1"><button type="button" class="btn" id="sqgo">${tr("Search")}</button></div>
       <div class="list" id="sqres"><div class="empty">${tr("Search to see matches.")}</div></div>
       <div class="dlg-actions"><button type="button" class="btn" data-close>${tr("Close")}</button></div>
     </form>`);
@@ -1331,10 +1476,10 @@ function posLinkDialog(a, done) {
     res.sort((x,y) => Number(!!match(y)) - Number(!!match(x)));
     $("#sqres", dlg).innerHTML = res.map((c) => `
       <div class="item"><div><strong>${esc(c.label)}</strong> ${match(c) ? "✓" : ""}<div class="small muted">${esc([c.code, c.email, c.phone, c.total_visits ? c.total_visits + " visits" : ""].filter(Boolean).join(" · "))}</div></div>
-      <div class="actions"><button type="button" class="btn btn-sm btn-primary" data-sq="${esc(c.id)}">${tr("Link")}</button></div></div>`).join("") || `<div class="empty">No matching customers. Add the customer in Loyverse Back Office → Customers first.</div>`;
+      <div class="actions"><button type="button" class="btn btn-sm btn-primary" data-sq="${esc(c.id)}">${tr("Link")}</button></div></div>`).join("") || `<div class="empty">${tr("No matching customers. Add the customer in Loyverse Back Office → Customers first.")}</div>`;
     $$("[data-sq]", dlg).forEach((b) => b.addEventListener("click", async () => {
       await busy(b, () => pb.collection("accounts").update(a.id, { pos_customer_id: b.dataset.sq }));
-      dlg.close(); toast("Loyverse customer linked. Importing receipts…");
+      dlg.close(); toast(tr("Loyverse customer linked. Importing receipts…"));
       try { await api("/sync/pos", { method: "POST" }); } catch (e) { toast(errMsg(e), true); }
       done && done();
     }));
@@ -1350,10 +1495,10 @@ route("leads", async (_, qs) => {
   const status = qs.get("status") || "new";
   app.innerHTML = `
     <div class="page-head">
-      <div><h1>${tr("Leads")}</h1><p>Find bars, restaurants and shops near you on Google Maps, then turn the good ones into accounts.</p></div>
+      <div><h1>${tr("Leads")}</h1><p>${tr("Find bars, restaurants and shops near you on Google Maps, then turn the good ones into accounts.")}</p></div>
     </div>
     <section class="panel" style="margin-bottom:16px">
-      ${p.configured ? "" : envWarning(["GOOGLE_PLACES_API_KEY"], "search Google Maps for leads")}
+      ${p.configured ? "" : envWarning(["GOOGLE_PLACES_API_KEY"], tr("search Google Maps for leads"))}
       <form id="lsForm" class="form">
         <div class="grid-2">
           <label>${tr("What")}<input id="lsWhat" placeholder="bar, restaurante, licorera…" required></label>
@@ -1369,7 +1514,7 @@ route("leads", async (_, qs) => {
       </form>
     </section>
     <div class="toolbar">
-      <select id="lStatus" aria-label="Lead status">${options([["new", "New"], ["converted", "Converted"], ["dismissed", "Dismissed"]], status)}</select>
+      <select id="lStatus" aria-label="${tr("Lead status")}">${options([["new", tr("New")], ["converted", tr("Converted")], ["dismissed", tr("Dismissed")]], status)}</select>
       <input id="lFilter" type="search" placeholder="${tr("Filter by name, area or type")}" aria-label="${tr("Filter leads")}">
     </div>
     <div class="list" id="llist"></div>`;
@@ -1400,7 +1545,7 @@ route("leads", async (_, qs) => {
             <button class="btn btn-sm btn-primary" data-convert="${l.id}">${tr("Add as account")}</button>` : ""}
           ${l.status === "dismissed" ? `<button class="btn btn-sm" data-restore="${l.id}">${tr("Restore")}</button>` : ""}
         </div>
-      </div>`).join("") || `<div class="empty">${st === "new" ? "No new leads. Search above to find places in your area." : "Nothing here yet."}</div>`;
+      </div>`).join("") || `<div class="empty">${st === "new" ? tr("No new leads. Search above to find places in your area.") : tr("Nothing here yet.")}</div>`;
   };
 
   const search = async (pageToken) => {
@@ -1411,7 +1556,7 @@ route("leads", async (_, qs) => {
     const res = await busy(btn, () => api("/leads/search", { method: "POST", body: { query, pageToken: pageToken || "" } }));
     lastQuery = query; nextToken = res.nextPageToken;
     $("#lsMore").hidden = !nextToken;
-    toast(`${res.created} new ${res.created === 1 ? "lead" : "leads"}${res.skipped ? `, ${res.skipped} already known or closed` : ""}`);
+    toast(spanish ? `${res.created} prospectos nuevos · ${res.skipped || 0} omitidos` : `${res.created} new ${res.created === 1 ? "lead" : "leads"}${res.skipped ? `, ${res.skipped} already known or closed` : ""}`);
     $("#lStatus").value = "new";
     await load();
     await loadStatus();
@@ -1436,7 +1581,7 @@ route("leads", async (_, qs) => {
       await busy(b, () => pb.collection("leads").update(b.dataset.restore, { status: "new" })); load();
     } else if (b.dataset.enrich) {
       const r = await busy(b, () => api(`/leads/${b.dataset.enrich}/enrich`, { method: "POST" }));
-      toast(r.phone || r.website ? "Contact details added" : "Google has no phone or website for this place"); load();
+      toast(r.phone || r.website ? tr("Contact details added") : tr("Google has no phone or website for this place")); load();
     }
   });
   await load();
@@ -1449,8 +1594,8 @@ route("settings", async (_, qs) => {
   const mailbox = action => api("/mailbox", { method: "POST", body: { action } });
   const personal = await mailbox("status").catch(() => null);
   const g = qs.get("google");
-  if (g) { toast(g === "connected" ? "Gmail connected" : "Gmail: " + g, g !== "connected"); history.replaceState(null, "", "#/settings"); }
-  const ago = (ms) => (ms ? new Date(ms).toLocaleString() : "never");
+  if (g) { toast(g === "connected" ? tr("Gmail connected") : "Gmail: " + g, g !== "connected"); history.replaceState(null, "", "#/settings"); }
+  const ago = (ms) => (ms ? new Date(ms).toLocaleString(locale) : tr("never"));
   const missing = [
     !s.google?.configured && "Gmail",
     !s.pos?.configured && "Loyverse POS",
@@ -1459,9 +1604,9 @@ route("settings", async (_, qs) => {
   ].filter(Boolean);
   const setupClass = (ok) => (ok ? "panel" : "panel needs-setup");
   app.innerHTML = `
-    <div class="page-head"><div><h1>${tr("Settings")}</h1><p>Signed in as ${esc(pb.authStore.record?.email || "")}</p></div>
+    <div class="page-head"><div><h1>${tr("Settings")}</h1><p>${tr("Signed in as")} ${esc(pb.authStore.record?.email || "")}</p></div>
       <button class="btn" id="logout">${tr("Sign out")}</button></div>
-    ${missing.length ? `<div class="env-warn env-warn-summary" role="alert"><strong>${missing.length} ${missing.length === 1 ? "integration needs" : "integrations need"} setup:</strong> ${esc(missing.join(", "))}. Each one is marked below.</div>` : ""}
+    ${missing.length ? `<div class="env-warn env-warn-summary" role="alert"><strong>${missing.length} ${spanish ? "integraciones por configurar" : missing.length === 1 ? "integration needs setup" : "integrations need setup"}:</strong> ${esc(missing.map(tr).join(", "))}. ${tr("Each one is marked below.")}</div>` : ""}
     ${personal && s.google?.configured ? `<section class="panel" id="myMail">
       <h3>${tr("Personal mailbox")}</h3>
       <p>${tr("Manual import records email dates and direction for contacts on your accounts in the shared timeline. No subjects or message bodies.")}</p>
@@ -1472,9 +1617,9 @@ route("settings", async (_, qs) => {
     <div class="grid-2" style="align-items:start">
       <section class="${setupClass(s.google?.configured)}">
         <h3>Gmail</h3>
-        ${s.google?.configured ? "" : envWarning(["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"], "log emails with your contacts")}
-        <p>${s.google?.connected ? `Connected as <strong>${esc(s.google.email)}</strong>. Emails to and from your contacts are logged every 15 minutes.` : "Not connected. Connect to log emails with your contacts automatically (read-only access)."}</p>
-        <p class="small muted">Last sync: ${esc(ago(s.google?.last_sync))}</p>
+        ${s.google?.configured ? "" : envWarning(["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"], tr("log emails with your contacts"))}
+        <p>${s.google?.connected ? `Connected as <strong>${esc(s.google.email)}</strong>. ${tr("Emails to and from your contacts are logged every 15 minutes.")}` : tr("Not connected. Connect to log emails with your contacts automatically (read-only access).")}</p>
+        <p class="small muted">${tr("Last sync:")} ${esc(ago(s.google?.last_sync))}</p>
         <div class="row">
           ${s.google?.connected
             ? `<button class="btn" id="gSync">${tr("Sync now")}</button><button class="btn btn-danger" id="gDisc">${tr("Disconnect")}</button>`
@@ -1483,15 +1628,15 @@ route("settings", async (_, qs) => {
       </section>
       <section class="${setupClass(s.pos?.configured)}">
         <h3>Loyverse POS</h3>
-        ${s.pos?.configured ? `<p>Configured. Receipts for linked accounts sync every hour.</p>` : envWarning(["LOYVERSE_ACCESS_TOKEN"], "pull order history")}
-        <p class="small muted">Last sync: ${esc(ago(s.pos?.last_sync))} · Deals go dormant after ${s.dormant_days} days without an order.</p>
+        ${s.pos?.configured ? `<p>${tr("Configured. Receipts for linked accounts sync every hour.")}</p>` : envWarning(["LOYVERSE_ACCESS_TOKEN"], tr("pull order history"))}
+        <p class="small muted">${tr("Last sync:")} ${esc(ago(s.pos?.last_sync))} · ${spanish ? `Inactividad tras ${s.dormant_days} días sin pedidos.` : `Deals go dormant after ${s.dormant_days} days without an order.`}</p>
         <button class="btn" id="sqSync" ${s.pos?.configured ? "" : "disabled"}>${tr("Sync now")}</button>
       </section>
       <section class="${setupClass(s.places?.configured)}">
         <h3>${tr("Google Maps lead search")}</h3>
-        ${s.places?.configured ? `<p>${tr("Configured.")}</p>` : envWarning(["GOOGLE_PLACES_API_KEY"], "search Google Maps for leads")}
-        <p class="small">Searches this month: ${s.places?.search_used} of ${s.places?.search_limit}<br>Phone lookups this month: ${s.places?.details_used} of ${s.places?.details_limit}</p>
-        <p class="small muted">Caps stay below Google's free monthly allowance. Change them in .env.</p>
+        ${s.places?.configured ? `<p>${tr("Configured.")}</p>` : envWarning(["GOOGLE_PLACES_API_KEY"], tr("search Google Maps for leads"))}
+        <p class="small">${tr("Searches this month:")} ${s.places?.search_used} of ${s.places?.search_limit}<br>${tr("Phone lookups this month:")} ${s.places?.details_used} of ${s.places?.details_limit}</p>
+        <p class="small muted">${tr("Caps stay below Google's free monthly allowance. Change them in .env.")}</p>
       </section>
       <section class="panel">
         <h3>${tr("Your password")}</h3>
@@ -1504,13 +1649,13 @@ route("settings", async (_, qs) => {
       <section class="${setupClass(s.mail?.configured)}">
         <h3>${tr("Password reset emails")}</h3>
         ${s.mail?.configured
-          ? `<p>On. "Forgot password?" emails a reset link from <strong>${esc(s.mail.sender || "your mail server")}</strong>.</p>`
-          : envWarning(["SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD"], "email password-reset links") + `<p class="small muted">Or set up mail in the <a href="/_/#/settings/mail" target="_blank" rel="noopener">admin dashboard</a>. Until then, reset a password by setting a temporary one for the user in the admin dashboard.</p>`}
+          ? `<p>${tr("On. \"Forgot password?\" emails a reset link from")} <strong>${esc(s.mail.sender || "your mail server")}</strong>.</p>`
+          : envWarning(["SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD"], tr("email password-reset links")) + `<p class="small muted">${tr("Or set up mail in the")} <a href="/_/#/settings/mail" target="_blank" rel="noopener">${tr("admin dashboard")}</a>. ${tr("Until then, reset a password by setting a temporary one for the user in the admin dashboard.")}</p>`}
       </section>
       <section class="panel">
         <h3>${tr("Users and backups")}</h3>
-        <p>Add sales users, export data and schedule backups in the <a href="/_/" target="_blank" rel="noopener">admin dashboard</a>.</p>
-        <p class="small muted">New users and passwords you set there are temporary: the user picks their own at the next sign-in. Passwords need ${PUBLIC.password_min}+ characters with a letter and a number, plus a symbol unless they're ${PUBLIC.password_long}+ characters. The dashboard's "Generate" button makes a password that meets this (rarely it won't have a number; just generate again).</p>
+        <p>${tr("Add sales users, export data and schedule backups in the")} <a href="/_/" target="_blank" rel="noopener">${tr("admin dashboard")}</a>.</p>
+        <p class="small muted">${spanish ? `Las contraseñas iniciales son temporales. Al ingresar, cada usuario debe elegir una de al menos ${PUBLIC.password_min} caracteres con letras, números y un símbolo, salvo que use al menos ${PUBLIC.password_long} caracteres.` : `New users and passwords you set there are temporary: the user picks their own at the next sign-in. Passwords need ${PUBLIC.password_min}+ characters with a letter and a number, plus a symbol unless they're ${PUBLIC.password_long}+ characters. The dashboard's "Generate" button makes a password that meets this (rarely it won't have a number; just generate again).`}</p>
       </section>
     </div>`;
   const pwForm = $("#pwForm");
@@ -1532,11 +1677,11 @@ route("settings", async (_, qs) => {
   const conn = $("#gConn");
   if (conn) conn.addEventListener("click", async () => { const r = await busy(conn, () => api("/google/auth-url")); location.href = r.url; });
   const gs = $("#gSync");
-  if (gs) gs.addEventListener("click", async () => { const r = await busy(gs, () => api("/sync/gmail", { method: "POST" })); toast(`${r.created ?? 0} new emails logged`); render(); });
+  if (gs) gs.addEventListener("click", async () => { const r = await busy(gs, () => api("/sync/gmail", { method: "POST" })); toast(spanish ? `${r.created ?? 0} correos registrados` : `${r.created ?? 0} new emails logged`); render(); });
   const gd = $("#gDisc");
   if (gd) gd.addEventListener("click", async () => { if (!confirm(tr("Disconnect Gmail?"))) return; await busy(gd, () => api("/google/disconnect", { method: "POST" })); render(); });
   const sq = $("#sqSync");
-  if (sq) sq.addEventListener("click", async () => { const r = await busy(sq, () => api("/sync/pos", { method: "POST" })); toast(r.note || r.skipped || `${r.updated} accounts updated, ${r.created} new receipts`); render(); });
+  if (sq) sq.addEventListener("click", async () => { const r = await busy(sq, () => api("/sync/pos", { method: "POST" })); toast(r.note || r.skipped || (spanish ? `${r.updated} cuentas actualizadas, ${r.created} recibos nuevos` : `${r.updated} accounts updated, ${r.created} new receipts`)); render(); });
 });
 
 // ---------------------------------------------------------------- password show/hide
