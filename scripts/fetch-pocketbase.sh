@@ -16,7 +16,7 @@ if [ ! -x "$bin" ]; then
   mkdir -p "$dest"
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
-  base="https://github.com/pocketbase/pocketbase/releases/download/v$version"
+  base="https://ganigeorgiev.com/meta/pocketbase/pocketbase/download/v$version"
   zip="pocketbase_${version}_${os}_${arch}.zip"
   curl -fsSL -o "$tmp/$zip" "$base/$zip"
   curl -fsSL -o "$tmp/checksums.txt" "$base/checksums.txt"

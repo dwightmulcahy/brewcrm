@@ -216,15 +216,16 @@ jobs:
         run: |
           docker logs app > app.log 2>&1
           python3 - app.log <<'PY'
-          import json, sys
+          import json, re, sys
           lines = [l for l in open(sys.argv[1], encoding="utf-8").read().splitlines() if l.strip()]
-          banner = ("Server started", "├─", "└─")
+          # PocketBase 0.43 changed its two startup endpoint labels; allow only these exact banners.
+          banner = re.compile(r"^(?:\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} Server started at http://0\.0\.0\.0:8080|> Dashboard: http://0\.0\.0\.0:8080/_/|> REST API:  http://0\.0\.0\.0:8080/api/)$")
           records, bad = [], []
           for l in lines:
               try:
                   records.append(json.loads(l))
               except ValueError:
-                  if not any(b in l for b in banner):
+                  if not banner.fullmatch(l):
                       bad.append(l)
           need = {"timestamp", "level", "method", "path", "status_code", "duration_ms", "client", "user_agent"}
           assert all({"timestamp", "level", "message"} <= r.keys() or "method" in r for r in records), "malformed log records"

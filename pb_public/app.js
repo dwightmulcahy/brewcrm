@@ -255,6 +255,9 @@ function newPasswordFields(form, email) {
 async function changeOwnPassword(oldPassword, password) {
   const me = pb.authStore.record;
   await pb.collection("users").update(me.id, { oldPassword, password, passwordConfirm: password });
+  // PocketBase invalidates the previous token after a password update. Do not send
+  // that invalid token in the subsequent authentication request (v0.43+ rejects it).
+  pb.authStore.clear();
   await pb.collection("users").authWithPassword(me.email, password);
 }
 

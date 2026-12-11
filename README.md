@@ -20,7 +20,7 @@ Lightweight, self-hosted sales CRM for a small craft brewery: track visits, call
 - **Gmail**: emails to and from your contacts are logged automatically (read-only, every 15 min)
 - **Loyverse POS**: receipts per account (hourly); deals auto-advance to First order / Recurring and go Dormant after N days without orders
 
-Stack: [PocketBase](https://pocketbase.io) 0.40.6 (single Go binary, SQLite) + JS hooks + vanilla JS front-end.
+Stack: [PocketBase](https://pocketbase.io) 0.43.1 (single Go binary, SQLite) + JS hooks + vanilla JS front-end.
 
 ```
 pb_migrations/   schema (accounts, contacts, deals, touches, leads, kv)
@@ -91,7 +91,7 @@ Internet -> host port -> hotpot -> http://brewcrm:8080
 4. Set `APP_URL` to the public URL users open (it's used for the Gmail OAuth redirect).
 5. logwatch: `TARGET_CONTAINER=brewcrm`, `APP_NAME=BrewCRM`.
 
-BrewCRM writes one JSON line per request to stdout in logwatch's format (`timestamp`, `level`, `method`, `path`, `status_code`, `duration_ms`, `client`, `user_agent`). `/health` probes are included for logwatch's uptime and latency checks. PocketBase prints three plain-text "Server started" lines on each container start; those are the only non-JSON lines. Set `ACCESS_LOG=0` to turn the access log off.
+BrewCRM writes one JSON line per request to stdout in logwatch's format (`timestamp`, `level`, `method`, `path`, `status_code`, `duration_ms`, `client`, `user_agent`). `/health` probes are included for logwatch's uptime and latency checks. PocketBase prints three plain-text startup banner lines (server address, dashboard and REST API); those are the only non-JSON lines allowed by the container log contract. Set `ACCESS_LOG=0` to turn the access log off.
 
 Do not expose QTS admin ports to the internet.
 
@@ -172,7 +172,7 @@ docker compose up -d --build
 | Python | `pytest --cov=scripts --cov=.github/actions/release-notes --cov-fail-under=90` | Build, config/policy checks, release notes against a real git repo | 90% |
 | Smoke | `BASE_URL=http://localhost:8080 PB_ADMIN_EMAIL=... PB_ADMIN_PASSWORD=... npm run test:smoke` | The built Docker image: health, auth, sign-in → account → visit | — |
 
-`scripts/fetch-pocketbase.sh` downloads the PocketBase version pinned in the `Dockerfile` and verifies it against the release checksums. CI runs all four suites; reports are uploaded as the `coverage-unit` and `coverage-e2e` artifacts.
+`scripts/fetch-pocketbase.sh` downloads the PocketBase version pinned in the `Dockerfile` and verifies it against the release checksums on the official PocketBase distribution host. Back up the data directory before upgrading from v0.40.6; restore that backup and the previous binary together if rollback is required. CI runs all four suites; reports are uploaded as the `coverage-unit` and `coverage-e2e` artifacts.
 
 CI pins every external GitHub Action to a commit SHA, pins the Docker base image by version and digest, verifies the PocketBase download against the release checksums, and rejects fixable high/critical image vulnerabilities with Trivy. PocketBase itself is pinned by `ARG PB_VERSION` in the `Dockerfile` and is not tracked by Dependabot.
 

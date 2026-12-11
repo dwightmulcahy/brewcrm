@@ -54,3 +54,14 @@ def test_workflows_do_not_set_info_zip_option_env_vars():
     pattern = re.compile(r"^\s*(ZIP|ZIPOPT|UNZIP|UNZIPOPT)\s*:", re.M)
     for wf in (ROOT / ".github").rglob("*.yml"):
         assert not pattern.search(wf.read_text(encoding="utf-8")), f"{wf}: rename the env var"
+
+
+def test_pocketbase_downloads_use_official_host_and_checksums():
+    host = "https://ganigeorgiev.com/meta/pocketbase/pocketbase/download/v"
+    docker = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    fetch = (ROOT / "scripts/fetch-pocketbase.sh").read_text(encoding="utf-8")
+    for source in (docker, fetch):
+        assert host in source
+        assert "checksums.txt" in source
+        assert "sha256sum -c" in source
+        assert "github.com/pocketbase/pocketbase/releases/download" not in source
