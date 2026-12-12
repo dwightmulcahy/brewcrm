@@ -40,11 +40,11 @@ describe('Loyverse customers', () => {
     const limited = createRuntime({ env, routes: [{ match: /customers/, reply: () => ({ status: 429 }) }] });
     assert.throws(() => limited.lib().loyverseCustomers(''), /Loyverse rate limit/);
     assert.strictEqual(limited.httpCalls.length, 4);
-    for (const [status, re] of [[401, /rejected the access token \(401\)/], [402, /subscription\/Integrations add-on \(402\)/], [500, /Loyverse \/customers -> 500: oops/]]) {
+    for (const [status, re] of [[401, /rejected the access token \(401\)/], [402, /subscription\/Integrations add-on \(402\)/], [500, /Loyverse \/customers -> 500/]]) {
       const rt = createRuntime({ env, routes: [{ match: /customers/, reply: () => ({ status, body: 'oops' }) }] });
       assert.throws(() => rt.lib().loyverseCustomers(''), re);
     }
-    assert.throws(() => createRuntime({ env }).lib().loyverseCustomers(''), /Could not reach Loyverse: dial tcp/);
+    assert.throws(() => createRuntime({ env }).lib().loyverseCustomers(''), /Could not reach Loyverse/);
     assert.throws(() => createRuntime().lib().loyverseCustomers(''), /LOYVERSE_ACCESS_TOKEN is not set/);
     const empty = createRuntime({ env, routes: [{ match: /customers/, reply: () => ({}) }] });
     assert.deepEqual(empty.lib().loyverseCustomers(''), []);
@@ -205,4 +205,10 @@ test('malformed provider pages cannot advance the watermark or leak payloads', (
     assert.throws(() => crm.loyverseSync(), /Malformed Loyverse response for \/receipts$/);
     assert.strictEqual(crm.kvGet('loyverse:watermark', 'unset'), 'unset');
   }
+});
+
+test('Loyverse provider errors do not echo access tokens', () => {
+  const secret = 'private-token-fixture';
+  const rt = createRuntime({ env: { LOYVERSE_ACCESS_TOKEN: secret }, routes: [{ match: /customers/, reply: () => ({ status: 500, body: secret }) }] });
+  assert.throws(() => rt.lib().loyverseCustomers(''), err => !err.message.includes(secret) && /500/.test(err.message));
 });

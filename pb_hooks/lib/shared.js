@@ -138,12 +138,13 @@ function http(cfg) {
   let res;
   try {
     res = $http.send(Object.assign({ timeout: 30 }, cfg));
-  } catch (err) {
-    throw new BadRequestError(`Could not reach ${cfg.url.split("?")[0]}: ${String(err.message || err).slice(0, 300)}`);
+  } catch (_) {
+    // Transport exceptions can contain credentials, URLs and request bodies.
+    throw new BadRequestError(`Could not reach ${cfg.url.split("?")[0]}`);
   }
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    let msg = toString(res.body, 2000);
-    throw new BadRequestError(`${cfg.method || "GET"} ${cfg.url.split("?")[0]} -> ${res.statusCode}: ${msg}`);
+    // Never propagate a provider-controlled body into application errors or logs.
+    throw new BadRequestError(`${cfg.method || "GET"} ${cfg.url.split("?")[0]} -> ${res.statusCode}`);
   }
   return res.json;
 }
