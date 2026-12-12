@@ -156,6 +156,8 @@ jobs:
         run: npx playwright install-deps chromium
       - name: Fetch PocketBase (checksum-verified, version from Dockerfile)
         run: echo "PB_BIN=$(scripts/fetch-pocketbase.sh)" >> "$GITHUB_ENV"
+      - name: Real PocketBase administrative security policy
+        run: node --test tests/integration/admin-security.test.mjs
       - name: Isolated real PocketBase backup and restore drill
         run: npm run test:backup
       - name: Full-app tests against PocketBase + fake integrations (app.js coverage gate 90%)
