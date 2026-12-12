@@ -57,9 +57,9 @@ test('native backup restores records and encrypted credentials into an isolated 
     }
     child = null;
   };
-  const start = async (dir, tokenKey = key) => {
+  const start = async (dir, tokenKey = key, previousKey = "") => {
     child = spawn(pb, ['serve', '--http=' + new URL(base).host, '--hooksWatch=false', ...args(dir)], {
-      env: { ...env, CRM_TOKEN_ENCRYPTION_KEY: tokenKey }, stdio: ['ignore', 'ignore', 'inherit'],
+      env: { ...env, CRM_TOKEN_ENCRYPTION_KEY: tokenKey, CRM_TOKEN_PREVIOUS_KEY: previousKey }, stdio: ['ignore', 'ignore', 'inherit'],
     });
     await eventually(async () => {
       if (child.exitCode !== null) throw new Error('PocketBase exited during startup');
@@ -113,7 +113,12 @@ test('native backup restores records and encrypted credentials into an isolated 
     assert.equal((await status()).google.connected, true);
     const list = await call('GET', '/api/collections/kv/records?filter=' + encodeURIComponent('key="google:tokens"'), admin);
     assert.equal(list.items.length, 1);
-    const tokenId = list.items[0].id, ciphertext = list.items[0].value;
+    const tokenId = list.items[0].id;
+    // Simulate a pre-encryption installation and require migration before backup.
+    await call("PATCH", "/api/collections/kv/records/" + tokenId, admin, { value: JSON.stringify({ refresh_token: "legacy-fixture-refresh", access_token: "legacy-fixture-access", email: "brewer@example.com", expires_at: Date.now() + 3600000 }) });
+    assert.equal((await status()).google.connected, true);
+    const ciphertext = (await record("kv", admin, tokenId)).value;
+    assert.ok(!ciphertext.includes("legacy-fixture-refresh"));
     assert.match(ciphertext, /^enc:v1:/);
     await call('POST', '/api/backups', admin, { name: 'recovery-fixture.zip' });
     const archive = path.join(data, 'backups', 'recovery-fixture.zip');
@@ -137,6 +142,19 @@ test('native backup restores records and encrypted credentials into an isolated 
     assert.equal((await status()).google.email, 'brewer@example.com');
     assert.equal((await record('kv', admin, tokenId)).value, ciphertext);
     assert.equal((await call('GET', '/api/settings', admin)).backups.cronMaxKeep, 7);
+    await stop();
+    const newKey = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    await start(restored, newKey, key);
+    user = await login("users"); admin = await login("_superusers");
+    assert.equal((await status()).google.connected, true);
+    const rotated = (await record("kv", admin, tokenId)).value;
+    assert.match(rotated, /^enc:v1:/);
+    assert.notEqual(rotated, ciphertext);
+    await stop();
+    await start(restored, newKey);
+    user = await login("users"); admin = await login("_superusers");
+    assert.equal((await status()).google.connected, true);
+    assert.equal((await record("kv", admin, tokenId)).value, rotated);
   } finally {
     await stop();
     await new Promise(resolve => mock.close(resolve));

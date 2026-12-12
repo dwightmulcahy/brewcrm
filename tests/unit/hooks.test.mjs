@@ -550,3 +550,12 @@ test('wholesale v1 retries safely, snapshots variants and rejects stale response
   product.set('origin_kind','resold'); rt.app.save(product);
   assert.throws(()=>run({id:q.id,state:'potential'}),BadRequestError);
 });
+
+test('OAuth callback removes sensitive query data before request logging and sanitizes arbitrary error redirects', () => {
+  const { route } = boot();
+  const cb = route('GET','/api/crm/google/callback').handler;
+  const event = requestEvent({ query: { error: 'private-code-fixture' } });
+  event.request.url.rawQuery = 'error=private-code-fixture&state=secret-state';
+  assert.equal(cb(event).redirect, '/#/settings?google=authorization_failed');
+  assert.equal(event.request.url.rawQuery, '');
+});
