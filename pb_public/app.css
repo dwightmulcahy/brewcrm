@@ -20,8 +20,8 @@
   --s-dormant: #9AA39C;
   --s-lost: #C9B8B4;
 
-  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
-  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display: "Arial Narrow", sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", sans-serif;
   --r-sm: 4px;
   --r-md: 8px;
 }

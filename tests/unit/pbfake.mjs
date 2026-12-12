@@ -123,6 +123,7 @@ export function createApp() {
     meta: { appURL: 'http://localhost:8090', appName: 'Acme', senderAddress: '', senderName: '' },
     smtp: { enabled: false, host: '', port: 0, username: '', password: '', tls: false },
     backups: { cron: '', cronMaxKeep: 3 },
+    superuserIPs: [], trustedProxy: { headers: [], useLeftmostIP: false },
     rateLimits: { enabled: false, rules: [{ label: '*:auth', maxRequests: 2, duration: 3 }] },
     _isSettings: true,
   };
@@ -362,6 +363,8 @@ export function requestEvent({ auth = null, body = {}, pathValues = {}, query = 
     requestInfo: () => ({ body }),
     hasSuperuserAuth: () => superuser,
     realIP: () => ip,
+    remoteIP: () => ip,
+    response: { header: () => ({ set: (k, v) => { res.headers = { ...res.headers, [k]: v }; } }) },
     status: () => status || res.status,
     json(s, obj) { res.status = s; res.body = obj; return res; },
     redirect(s, url) { res.status = s; res.redirect = url; return res; },

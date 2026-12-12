@@ -11,6 +11,8 @@ onBootstrap((e) => {
   const crm = require(`${__hooks}/lib/crm.js`);
   crm.markStarted();
   try { crm.applyEnvSettings($app); } catch (err) { crm.log("ERROR", "could not apply settings from .env", err); }
+  // Explicit security configuration must fail startup rather than run unrestricted.
+  require(`${__hooks}/lib/admin-security.js`).configureAdminSecurity($app);
 
   const separateEmail = $os.getenv("CRM_ADMIN_EMAIL") || "";
   const separatePassword = $os.getenv("CRM_ADMIN_PASSWORD") || "";
@@ -137,6 +139,10 @@ routerUse((e) => {
     require(`${__hooks}/lib/crm.js`).writeJsonLine(line);
   } catch (_) {}
   if (failure) throw failure;
+});
+
+routerUse((e) => {
+  require(`${__hooks}/lib/admin-security.js`).protectRequest(e);
 });
 
 // ---------------------------------------------------------------- health (container/CI probe)
