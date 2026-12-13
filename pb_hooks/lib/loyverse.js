@@ -19,18 +19,19 @@ function loyGet(path, params) {
     if (params[k] !== "" && params[k] !== undefined && params[k] !== null) clean[k] = params[k];
   }
   const url = loyBase() + path + (Object.keys(clean).length ? "?" + form(clean) : "");
+  const headers = loyHeaders(); // validate local configuration before sanitizing transport errors
   for (let attempt = 0; attempt < 4; attempt++) {
     let res;
     try {
-      res = $http.send({ url, headers: loyHeaders(), timeout: 30 });
-    } catch (err) {
-      throw new BadRequestError(`Could not reach Loyverse: ${String(err.message || err).slice(0, 300)}`);
+      res = $http.send({ url, headers, timeout: 30 });
+    } catch (_) {
+      throw new BadRequestError("Could not reach Loyverse");
     }
     if (res.statusCode === 429) { sleep(5000 * (attempt + 1)); continue; }
     if (res.statusCode === 401) throw new BadRequestError("Loyverse rejected the access token (401). Check LOYVERSE_ACCESS_TOKEN.");
     if (res.statusCode === 402) throw new BadRequestError("Loyverse API requires an active subscription/Integrations add-on (402).");
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw new BadRequestError(`Loyverse ${path} -> ${res.statusCode}: ${toString(res.body, 500)}`);
+      throw new BadRequestError(`Loyverse ${path} -> ${res.statusCode}`);
     }
     const data = res.json || {};
     const rows = data[path.slice(1)];

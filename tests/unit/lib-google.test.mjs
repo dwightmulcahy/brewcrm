@@ -49,12 +49,12 @@ describe('Places lead search', () => {
       { match: /searchText/, reply: (cfg, n) => (n === 1 ? { status: 403, body: 'API key not valid' } : { json: {} }) },
     ] });
     const crm = rt.lib();
-    assert.throws(() => crm.placesSearch('bar', '', 'u'), (e) => e instanceof BadRequestError && /POST https:\/\/places.googleapis.com\/v1\/places:searchText -> 403: API key not valid/.test(e.message));
+    assert.throws(() => crm.placesSearch('bar', '', 'u'), (e) => e instanceof BadRequestError && /POST https:\/\/places.googleapis.com\/v1\/places:searchText -> 403/.test(e.message));
     assert.throws(() => crm.placesSearch('bar', '', 'u'), /Monthly places_search limit reached \(1\/1\)/);
     const rt2 = createRuntime({ env: { GOOGLE_PLACES_API_KEY: 'k' }, routes: [{ match: /searchText/, reply: () => ({ json: null }) }] });
     assert.deepEqual(rt2.lib().placesSearch('bar', '', 'u'), { created: 0, skipped: 0, nextPageToken: '', ids: [] });
     const rt3 = createRuntime({ env: { GOOGLE_PLACES_API_KEY: 'k' } });
-    assert.throws(() => rt3.lib().placesSearch('bar', '', 'u'), /Could not reach https:\/\/places.googleapis.com\/v1\/places:searchText: dial tcp/);
+    assert.throws(() => rt3.lib().placesSearch('bar', '', 'u'), /Could not reach https:\/\/places.googleapis.com\/v1\/places:searchText/);
   });
 
   test('place details uses the Enterprise mask and its own cap', () => {
@@ -344,4 +344,20 @@ test('revoked personal refresh grant fails closed without exposing Google respon
   assert.equal(crm.kvGet('google:tokens', null).refresh_token, 'shared-token');
   assert.equal(rt.app.rows('touches').length, 0);
   assert.doesNotMatch(rt.stdout.join(''), /private provider detail|revoked-token|shared-token/);
+});
+
+test('provider failures never echo credential-bearing response bodies or transport exceptions', () => {
+  const secret = 'fixture-secret-never-log';
+  for (const transport of [false, true]) {
+    const rt = createRuntime({ env: { GOOGLE_PLACES_API_KEY: secret }, routes: [{ match: /searchText/, reply: () => {
+      if (transport) throw new Error('dial failed ' + secret);
+      return { status: 403, body: 'echoed key ' + secret };
+    } }] });
+    assert.throws(() => rt.lib().placesSearch('bar', '', 'u'), err => {
+      assert.ok(!err.message.includes(secret));
+      rt.lib().log('ERROR', 'provider failure', err);
+      assert.ok(!rt.stdout.join('').includes(secret));
+      return true;
+    });
+  }
 });

@@ -202,9 +202,12 @@ routerAdd("GET", "/api/crm/google/auth-url", (e) => {
 routerAdd("GET", "/api/crm/google/callback", (e) => {
   const crm = require(`${__hooks}/lib/crm.js`);
   const q = e.request.url.query();
-  if (q.get("error")) return e.redirect(302, "/#/settings?google=" + encodeURIComponent(q.get("error")));
+  const code = q.get("code"), state = q.get("state"), error = q.get("error");
+  // PocketBase logs RequestURI after the handler; do not retain OAuth credentials there.
+  e.request.url.rawQuery = "";
+  if (error) return e.redirect(302, "/#/settings?google=" + (error === "access_denied" ? "access_denied" : "authorization_failed"));
   try {
-    const owner = crm.googleCallback(q.get("code"), q.get("state"));
+    const owner = crm.googleCallback(code, state);
     if (!owner) try { crm.gmailSync(); } catch (err) { crm.log("ERROR", "initial gmail sync failed", err); }
     return e.redirect(302, "/#/settings?google=connected");
   } catch (err) {
