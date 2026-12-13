@@ -848,14 +848,14 @@ route("field", async () => {
     $("#fieldMap").innerHTML = points.length ? `<svg viewBox="0 0 600 280" role="img" aria-label="${tr("Account and lead positions")}"><rect width="600" height="280" rx="8" fill="#edf0ea"/>${points.map(a=>`<circle cx="${x(a)}" cy="${y(a)}" r="7" fill="${a.kind==="account"?"#2f5d46":"#c47f17"}"><title>${esc(a.name)}</title></circle>`).join("")}</svg>` : `<p>${tr("No mapped stops")}</p>`;
     $("#fieldStatus").textContent = `${points.length} / ${visible.length} ${tr("stops with coordinates")}`;
     $("#fieldStops").innerHTML = visible.map(a => `<div class="field-stop"><label><input type="checkbox" data-stop="${esc(key(a))}" ${selected.includes(key(a))?"checked":""} ${mapped.includes(a)?"":"disabled"}> ${esc(a.name)} (${tr(a.kind === "account"?"Account":"Lead")})</label><span class="muted">${esc(a.area || a.address)}${mapped.includes(a)?"":" · "+tr("No coordinates")}</span></div>`).join("");
-    for (const input of $("[data-stop]")) input.onchange = () => {
+    for (const input of $$("[data-stop]")) input.onchange = () => {
       if (input.checked) selected.push(input.dataset.stop);
       else selected.splice(selected.indexOf(input.dataset.stop),1);
       draw();
     };
     const stops = selected.map(k=>mapped.find(a=>key(a)===k));
     $("#fieldRoute").innerHTML = stops.map(a=>`<li>${esc(a.name)} <button class="btn" data-remove="${esc(key(a))}">${tr("Remove")}</button></li>`).join("");
-    for (const btn of $("[data-remove]")) btn.onclick = () => { selected.splice(selected.indexOf(btn.dataset.remove),1); draw(); };
+    for (const btn of $$("[data-remove]")) btn.onclick = () => { selected.splice(selected.indexOf(btn.dataset.remove),1); draw(); };
     const link = $("#fieldDirections");
     link.hidden = !stops.length;
     if (stops.length) {
