@@ -1,0 +1,3 @@
+# Field visits
+
+The Field visits page plots stored account and new-lead coordinates locally, with area filters and an accessible list. Unmapped records remain visible but cannot be added to a driving route. Select stops in visit order, remove them as required, and explicitly open Google Maps for driving directions. Only selected coordinates are shared with the external navigation provider when you open that link. This is a relative coordinate plot, not a road map, and does not optimize stop order or calculate drive times. No background location access or map tiles are used. Routes are temporary and not persisted. Offline visit queue and optional location-biased search are separate work under #50.
