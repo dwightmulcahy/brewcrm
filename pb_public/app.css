@@ -244,3 +244,11 @@ dialog h2 { margin-bottom: 12px; }
 .sale-bar { margin:.9rem 0; font-variant-numeric:tabular-nums }
 .sale-bar div { margin-top:.4rem; background:#85959128; border-radius:5px; overflow:hidden }
 .sale-bar i { display:block; height:1rem }
+
+/* Field sales: local coordinate map and keyboard-accessible route selection */
+#fieldMap svg { display: block; width: 100%; max-height: 360px; }
+.field-stop { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; padding:.65rem 0; border-bottom:1px solid var(--line); }
+.field-stop label { display:flex; align-items:center; gap:.6rem; }
+.field-stop input { width:1.25rem; min-height:1.25rem; }
+#fieldRoute li { padding:.3rem; }
+#fieldRoute .btn { min-height:44px; }

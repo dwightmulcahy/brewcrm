@@ -7,6 +7,18 @@ pb.autoCancellation(false);
 const spanish = localStorage.getItem("brewcrm.language") === "es";
 const locale = spanish ? "es-CR" : "en-CR";
 const messages = {
+  "Field visits": "Visitas de campo",
+  "Area filter": "Filtrar por zona",
+  "All areas": "Todas las zonas",
+  "Approximate positions, not road navigation. Select stops in visit order.": "Posiciones aproximadas, no navegación vial. Selecciona las paradas en orden de visita.",
+  "Visit route": "Ruta de visitas",
+  "Open driving directions": "Abrir indicaciones de manejo",
+  "Account and lead positions": "Ubicación de cuentas y prospectos",
+  "No mapped stops": "Sin paradas geolocalizadas",
+  "stops with coordinates": "paradas con coordenadas",
+  "No coordinates": "Sin coordenadas",
+  "Lead": "Prospecto",
+  "Remove": "Quitar",
   "Wholesale": "Venta mayorista",
   "Potential": "Potencial",
   "Committed": "Confirmado",
@@ -807,6 +819,53 @@ route("sales", async () => {
       <p>${tr("Current stage · value · average age")}</p>${stages.join("")}</section></div>`;
   };
   for (const el of $$(".sales-grid select, .sales-grid input")) el.onchange = draw;
+  draw();
+});
+
+route("field", async () => {
+  const [accounts, leads] = await Promise.all([
+    pb.collection("accounts").getFullList({ sort: "name", fields: "id,name,area,lat,lng,address" }),
+    pb.collection("leads").getFullList({ filter: "status = 'new'", sort: "name", fields: "id,name,area,lat,lng,address" }),
+  ]);
+  const rows = accounts.map(a => ({ ...a, kind: "account" })).concat(leads.map(a => ({ ...a, kind: "lead" })));
+  const mapped = rows.filter(a => Number.isFinite(a.lat) && Number.isFinite(a.lng) && Math.abs(a.lat) <= 90 && Math.abs(a.lng) <= 180 && (a.lat !== 0 || a.lng !== 0));
+  const areas = [...new Set(rows.map(a => a.area).filter(Boolean))].sort();
+  const selected = [];
+  const key = a => a.kind + ":" + a.id;
+  app.innerHTML = `<div class="page-head"><h1>${tr("Field visits")}</h1></div>
+    <section class="panel"><label>${tr("Area filter")}<select id="fieldArea"><option value="">${tr("All areas")}</option>${options(areas.map(a => [a,a]))}</select></label>
+    <p class="muted">${tr("Approximate positions, not road navigation. Select stops in visit order.")}</p>
+    <div id="fieldMap"></div><p id="fieldStatus" role="status"></p><div id="fieldStops"></div>
+    <h2>${tr("Visit route")}</h2><ol id="fieldRoute"></ol><a id="fieldDirections" class="btn" target="_blank" rel="noopener noreferrer" hidden>${tr("Open driving directions")}</a></section>`;
+  const draw = () => {
+    const area = $("#fieldArea").value;
+    const visible = rows.filter(a => !area || a.area === area);
+    const points = mapped.filter(a => !area || a.area === area);
+    const minX = Math.min(...points.map(a=>a.lng)), maxX = Math.max(...points.map(a=>a.lng));
+    const minY = Math.min(...points.map(a=>a.lat)), maxY = Math.max(...points.map(a=>a.lat));
+    const x = a => 20 + 560 * (a.lng - minX) / Math.max(maxX-minX, 0.00001);
+    const y = a => 260 - 240 * (a.lat - minY) / Math.max(maxY-minY, 0.00001);
+    $("#fieldMap").innerHTML = points.length ? `<svg viewBox="0 0 600 280" role="img" aria-label="${tr("Account and lead positions")}"><rect width="600" height="280" rx="8" fill="#edf0ea"/>${points.map(a=>`<circle cx="${x(a)}" cy="${y(a)}" r="7" fill="${a.kind==="account"?"#2f5d46":"#c47f17"}"><title>${esc(a.name)}</title></circle>`).join("")}</svg>` : `<p>${tr("No mapped stops")}</p>`;
+    $("#fieldStatus").textContent = `${points.length} / ${visible.length} ${tr("stops with coordinates")}`;
+    $("#fieldStops").innerHTML = visible.map(a => `<div class="field-stop"><label><input type="checkbox" data-stop="${esc(key(a))}" ${selected.includes(key(a))?"checked":""} ${mapped.includes(a)?"":"disabled"}> ${esc(a.name)} (${tr(a.kind === "account"?"Account":"Lead")})</label><span class="muted">${esc(a.area || a.address)}${mapped.includes(a)?"":" · "+tr("No coordinates")}</span></div>`).join("");
+    for (const input of $$("[data-stop]")) input.onchange = () => {
+      if (input.checked) selected.push(input.dataset.stop);
+      else selected.splice(selected.indexOf(input.dataset.stop),1);
+      draw();
+    };
+    const stops = selected.map(k=>mapped.find(a=>key(a)===k));
+    $("#fieldRoute").innerHTML = stops.map(a=>`<li>${esc(a.name)} <button class="btn" data-remove="${esc(key(a))}">${tr("Remove")}</button></li>`).join("");
+    for (const btn of $$("[data-remove]")) btn.onclick = () => { selected.splice(selected.indexOf(btn.dataset.remove),1); draw(); };
+    const link = $("#fieldDirections");
+    link.hidden = !stops.length;
+    if (stops.length) {
+      const coord = a => a.lat + "," + a.lng;
+      const params = new URLSearchParams({api:"1", destination:coord(stops.at(-1)), travelmode:"driving"});
+      if (stops.length > 1) params.set("waypoints", stops.slice(0,-1).map(coord).join("|"));
+      link.href = "https://www.google.com/maps/dir/?" + params.toString();
+    } else link.removeAttribute("href");
+  };
+  $("#fieldArea").onchange = draw;
   draw();
 });
 
