@@ -10,9 +10,10 @@ function areaFromAddress(addr) {
   return parts.length >= 2 ? parts[parts.length - 2] : parts[0] || "";
 }
 
-function placesSearch(query, pageToken, userId) {
+function placesSearch(query, pageToken, userId, bias) {
   const key = env("GOOGLE_PLACES_API_KEY", "");
   if (!key) throw new BadRequestError("GOOGLE_PLACES_API_KEY is not set.");
+  if (bias != null && (!Number.isFinite(bias.lat) || !Number.isFinite(bias.lng) || Math.abs(bias.lat) > 90 || Math.abs(bias.lng) > 180)) throw new BadRequestError("Invalid location bias");
   consume("places_search", limits().places_search);
 
   const body = {
@@ -22,6 +23,7 @@ function placesSearch(query, pageToken, userId) {
     pageSize: 20,
   };
   if (pageToken) body.pageToken = pageToken;
+  if (bias != null) body.locationBias = { circle: { center: { latitude: Math.round(bias.lat * 100) / 100, longitude: Math.round(bias.lng * 100) / 100 }, radius: 10000 } };
 
   const data = http({
     method: "POST",

@@ -68,7 +68,7 @@ function protectRequest(e) {
   const header = e.response.header();
   header.set("Referrer-Policy", "no-referrer");
   header.set("X-Content-Type-Options", "nosniff");
-  header.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  header.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)");
   // Do not replace the native PocketBase dashboard CSP; it has its own frontend.
   if (path === "/" || path === "/index.html") {
     header.set("X-Frame-Options", "DENY");

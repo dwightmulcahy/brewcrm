@@ -7,6 +7,11 @@ pb.autoCancellation(false);
 const spanish = localStorage.getItem("brewcrm.language") === "es";
 const locale = spanish ? "es-CR" : "en-CR";
 const messages = {
+  "Search near my location": "Buscar cerca de mi ubicación",
+  "Uses approximate device location for this search only. Google receives the approximate coordinates.": "Usa la ubicación aproximada del dispositivo solo para esta búsqueda. Google recibe las coordenadas aproximadas.",
+  "Location unavailable. Enter an area instead.": "Ubicación no disponible. Escribe una zona.",
+  "Location ready for this search.": "Ubicación lista para esta búsqueda.",
+  "Clear location": "Borrar ubicación",
   "Offline visits": "Visitas sin conexión",
   "Keep this page open. Drafts stay in memory only and are lost if you close or reload the app.": "Mantén esta página abierta. Los borradores solo están en memoria y se pierden al cerrar o recargar.",
   "Queue visit": "Guardar visita pendiente",
@@ -1617,6 +1622,8 @@ route("leads", async (_, qs) => {
           <label>${tr("What")}<input id="lsWhat" placeholder="bar, restaurante, licorera…" required></label>
           <label>${tr("Where")}<input id="lsWhere" placeholder="Escazú, Heredia, Tamarindo…"></label>
         </div>
+        <div class="row"><button class="btn" type="button" id="lsLocate">${tr("Search near my location")}</button><button class="btn" type="button" id="lsClearLocation" hidden>${tr("Clear location")}</button></div>
+        <p class="small muted">${tr("Uses approximate device location for this search only. Google receives the approximate coordinates.")}</p><p id="lsLocationStatus" role="status"></p>
         <div class="chips">${LEAD_PRESETS.map((t) => `<button type="button" class="chip" data-preset="${esc(t)}">${esc(t)}</button>`).join("")}</div>
         <div class="row">
           <button class="btn btn-primary" type="submit">${tr("Search Google Maps")}</button>
@@ -1632,7 +1639,20 @@ route("leads", async (_, qs) => {
     </div>
     <div class="list" id="llist"></div>`;
 
-  let nextToken = "", lastQuery = "";
+  let nextToken = "", lastQuery = "", bias = null, lastBias = null;
+  const clearLocation = () => { bias = null; lastBias = null; nextToken = ""; $("#lsMore").hidden = true; $("#lsClearLocation").hidden = true; $("#lsLocationStatus").textContent = ""; };
+  $("#lsClearLocation").onclick = clearLocation;
+  $("#lsLocate").onclick = () => {
+    clearLocation();
+    const unavailable = () => { if ($("#lsLocationStatus")) $("#lsLocationStatus").textContent = tr("Location unavailable. Enter an area instead."); };
+    if (!navigator.geolocation) return unavailable();
+    navigator.geolocation.getCurrentPosition(pos => {
+      if (!$("#lsLocationStatus")) return;
+      bias = {lat: Math.round(pos.coords.latitude * 100) / 100, lng: Math.round(pos.coords.longitude * 100) / 100};
+      $("#lsLocationStatus").textContent = tr("Location ready for this search.");
+      $("#lsClearLocation").hidden = false;
+    }, unavailable, {enableHighAccuracy:false, timeout:10000, maximumAge:0});
+  };
   const load = async () => {
     const st = $("#lStatus").value;
     const q = $("#lFilter").value.trim();
@@ -1666,8 +1686,11 @@ route("leads", async (_, qs) => {
     const where = $("#lsWhere").value.trim();
     const query = pageToken ? lastQuery : [what, where].filter(Boolean).join(" en ");
     const btn = pageToken ? $("#lsMore") : $("#lsForm button[type=submit]");
-    const res = await busy(btn, () => api("/leads/search", { method: "POST", body: { query, pageToken: pageToken || "" } }));
+    const locationBias = pageToken ? lastBias : bias;
+    const res = await busy(btn, () => api("/leads/search", { method: "POST", body: { query, pageToken: pageToken || "", ...(locationBias ? { locationBias } : {}) } }));
+    lastBias = locationBias; bias = null;
     lastQuery = query; nextToken = res.nextPageToken;
+    $("#lsLocationStatus").textContent = ""; $("#lsClearLocation").hidden = !lastBias;
     $("#lsMore").hidden = !nextToken;
     toast(spanish ? `${res.created} prospectos nuevos · ${res.skipped || 0} omitidos` : `${res.created} new ${res.created === 1 ? "lead" : "leads"}${res.skipped ? `, ${res.skipped} already known or closed` : ""}`);
     $("#lStatus").value = "new";

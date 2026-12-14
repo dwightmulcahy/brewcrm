@@ -170,7 +170,7 @@ routerAdd("POST", "/api/crm/leads/search", (e) => {
   const body = e.requestInfo().body || {};
   const query = String(body.query || "").trim();
   if (query.length < 3) throw new BadRequestError("Query too short.");
-  return e.json(200, crm.placesSearch(query, String(body.pageToken || ""), e.auth.id));
+  return e.json(200, crm.placesSearch(query, String(body.pageToken || ""), e.auth.id, body.locationBias));
 }, $apis.requireAuth());
 
 routerAdd("POST", "/api/crm/leads/{id}/enrich", (e) => {
