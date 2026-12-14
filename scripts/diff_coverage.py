@@ -23,7 +23,7 @@ def changes(base, scope):
             "python"
             if suffix == ".py"
             else "web"
-            if path.startswith("pb_public/")
+            if path.startswith("pb_public/") and path != "pb_public/sw.js"
             else "unit"
         )
         if group != scope or suffix not in (
