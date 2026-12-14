@@ -1,0 +1,27 @@
+import {test,expect,signInAdmin} from './fixtures.mjs';
+test('offline visits queue, reconnect, retry and discard without storing drafts',async({page,context,api})=>{
+  const {account}=await api.account('Offline fixture');
+  await signInAdmin(page);
+  await page.goto('/#/offline-visits');
+  await expect(page.getByRole('heading',{name:'Offline visits'})).toBeVisible();
+  await page.getByLabel('Account',{exact:true}).selectOption(account.id);
+  await context.setOffline(true);
+  await expect(page.locator('#visitSyncStatus')).toContainText('Offline');
+  await page.getByLabel('What happened').fill('Offline fixture note');
+  await page.getByRole('button',{name:'Queue visit'}).click();
+  await expect(page.locator('#visitSyncStatus')).toContainText('1 pending visits');
+  expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('Offline fixture note');
+  await context.setOffline(false);
+  await expect(page.locator('#visitSyncStatus')).toContainText('0 pending visits');
+  const visits=await api.list('touches','account = "'+account.id+'"');
+  expect(visits.items.filter(v=>v.summary==='Offline fixture note')).toHaveLength(1);
+  await page.route('**/api/crm/field/visit',route=>route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:'Visit retry conflict'})}));
+  await page.getByLabel('Account',{exact:true}).selectOption(account.id);
+  await page.getByLabel('What happened').fill('Conflicting visit');
+  await page.getByRole('button',{name:'Queue visit'}).click();
+  await expect(page.locator('#queuedVisits')).toContainText('Visit retry conflict');
+  await page.getByRole('button',{name:'Retry sync'}).click();
+  await expect(page.locator('#queuedVisits')).toContainText('Visit retry conflict');
+  await page.getByRole('button',{name:'Discard'}).click();
+  await expect(page.locator('#visitSyncStatus')).toContainText('0 pending visits');
+});

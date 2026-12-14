@@ -1,0 +1,24 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createRuntime,authUser,requestEvent,Record,ForbiddenError} from './pbfake.mjs';
+test('offline visit replay validates actor, ownership, payload and exact retry',()=>{
+  const rt=createRuntime();
+  const handler=rt.loadHooks().routes.find(r=>r.path==='/api/crm/field/visit').handler;
+  const rep=authUser(rt.app,{role:'salesperson'}), other=authUser(rt.app,{role:'salesperson'}), manager=authUser(rt.app,{role:'manager'});
+  const account=new Record(rt.app.findCollectionByNameOrId('accounts'),{name:'Fixture',owner:rep.id});rt.app.save(account);
+  const body={account:account.id,key:'12345678-1234-1234-1234-123456789abc',summary:'Visited',occurred_at:'2026-01-01T00:00:00Z'};
+  const send=(extra={},auth=rep)=>handler(requestEvent({auth,body:{...body,...extra}})).body;
+  assert.throws(()=>send({},other),ForbiddenError);
+  assert.throws(()=>send({},null),ForbiddenError);
+  assert.throws(()=>send({key:'bad'}),/Invalid visit/);
+  assert.throws(()=>send({occurred_at:'invalid'}),/Invalid visit/);
+  assert.throws(()=>send({occurred_at:'2999-01-01T00:00:00Z'}),/future/);
+  const saved=send();assert.equal(saved.status,'saved');
+  assert.equal(send().id,saved.id);assert.equal(send().status,'duplicate');
+  assert.throws(()=>send({summary:'Changed'}),/retry conflict/);
+  assert.equal(rt.app.rows('touches').length,1);
+  assert.equal(rt.app.rows('touches')[0].user,rep.id);
+  account.set('owner',other.id);rt.app.save(account);
+  assert.throws(()=>send(),ForbiddenError);
+  assert.equal(send({},manager).status,'saved');
+});

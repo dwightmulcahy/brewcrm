@@ -386,3 +386,11 @@ routerAdd("POST", "/api/crm/v1/orders", e => {
   $app.runInTransaction(tx => { result = require(`${__hooks}/lib/order-ledger.js`).ledger(tx,e.auth,body); });
   return e.json(200,result);
 }, $apis.requireAuth());
+
+routerAdd("POST", "/api/crm/field/visit", e => {
+  const crm = require(`${__hooks}/lib/crm.js`);
+  crm.requireActive(e);
+  let result;
+  $app.runInTransaction(tx => { result = require(`${__hooks}/lib/offline-visit.js`).visit(tx,e.auth,e.requestInfo().body || {}); });
+  return e.json(200,result);
+}, $apis.requireAuth());

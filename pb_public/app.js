@@ -7,6 +7,15 @@ pb.autoCancellation(false);
 const spanish = localStorage.getItem("brewcrm.language") === "es";
 const locale = spanish ? "es-CR" : "en-CR";
 const messages = {
+  "Offline visits": "Visitas sin conexión",
+  "Keep this page open. Drafts stay in memory only and are lost if you close or reload the app.": "Mantén esta página abierta. Los borradores solo están en memoria y se pierden al cerrar o recargar.",
+  "Queue visit": "Guardar visita pendiente",
+  "Retry sync": "Reintentar sincronización",
+  "Online": "En línea",
+  "Offline": "Sin conexión",
+  "pending visits": "visitas pendientes",
+  "Pending": "Pendiente",
+  "Discard": "Descartar",
   "Field visits": "Visitas de campo",
   "Area filter": "Filtrar por zona",
   "All areas": "Todas las zonas",
@@ -867,6 +876,51 @@ route("field", async () => {
   };
   $("#fieldArea").onchange = draw;
   draw();
+});
+
+const visitQueue = [];
+let syncingVisits = false;
+route("offline-visits", async () => {
+  const user = pb.authStore.record;
+  const accounts = await pb.collection("accounts").getFullList({sort:"name",fields:"id,name,owner"});
+  const allowed = accounts.filter(a => ["administrator","manager"].includes(user.role) || a.owner === user.id);
+  app.innerHTML = `<h1>${tr("Offline visits")}</h1><section class="panel">
+    <p>${tr("Keep this page open. Drafts stay in memory only and are lost if you close or reload the app.")}</p>
+    <form id="offlineVisit" class="form">
+      <label>${tr("Account")}<select name="account" aria-label="${tr("Account")}" required>${options(allowed.map(a=>[a.id,a.name]))}</select></label>
+      <label>${tr("What happened")}<textarea name="summary" maxlength="2000" required></textarea></label>
+      <button class="btn btn-primary" type="submit">${tr("Queue visit")}</button>
+    </form><p id="visitSyncStatus" role="status" aria-live="polite"></p>
+    <button class="btn" id="retryVisits">${tr("Retry sync")}</button><ul id="queuedVisits"></ul></section>`;
+  const status = () => {
+    const mine = visitQueue.filter(v=>v.user===user.id);
+    $("#visitSyncStatus").textContent = (navigator.onLine ? tr("Online") : tr("Offline")) + " · " + mine.length + " " + tr("pending visits");
+    $("#queuedVisits").innerHTML = mine.map(v=>`<li>${esc(allowed.find(a=>a.id===v.body.account)?.name || v.body.account)} · ${esc(v.error || tr("Pending"))} <button class="btn" data-discard="${esc(v.body.key)}">${tr("Discard")}</button></li>`).join("");
+    for (const btn of $$("[data-discard]")) btn.onclick = () => { if (!syncingVisits) { visitQueue.splice(visitQueue.findIndex(v=>v.user===user.id && v.body.key===btn.dataset.discard),1); status(); } };
+  };
+  const flush = async () => {
+    if (syncingVisits || !navigator.onLine || pb.authStore.record?.id !== user.id) return;
+    syncingVisits = true;
+    try {
+      for (const v of visitQueue.filter(v=>v.user===user.id)) {
+        if (pb.authStore.record?.id !== user.id) break;
+        try {
+          await api("/field/visit",{method:"POST",body:v.body});
+          visitQueue.splice(visitQueue.indexOf(v),1);
+        } catch(e) { v.error = errMsg(e); }
+      }
+    } finally { syncingVisits = false; if ($("#visitSyncStatus")) status(); }
+  };
+  $("#offlineVisit").onsubmit = async e => {
+    e.preventDefault();
+    const form = e.currentTarget, body = formData(form);
+    visitQueue.push({user:user.id,body:{...body,key:crypto.randomUUID(),occurred_at:new Date().toISOString()}});
+    form.reset(); status(); await flush();
+  };
+  $("#retryVisits").onclick = flush;
+  window.ononline = () => { if ($("#visitSyncStatus")) { status(); flush(); } };
+  window.onoffline = () => { if ($("#visitSyncStatus")) status(); };
+  status(); await flush();
 });
 
 route("pipeline", async () => {
@@ -1732,7 +1786,7 @@ route("settings", async (_, qs) => {
     if (result.url) location.assign(result.url);
     else await render();
   });
-  $("#logout").addEventListener("click", () => { pb.authStore.clear(); location.hash = ""; render(); });
+  $("#logout").addEventListener("click", () => { visitQueue.length = 0; pb.authStore.clear(); location.hash = ""; render(); });
   const conn = $("#gConn");
   if (conn) conn.addEventListener("click", async () => { const r = await busy(conn, () => api("/google/auth-url")); location.href = r.url; });
   const gs = $("#gSync");
