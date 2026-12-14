@@ -30,9 +30,15 @@ function wholesale(body) {
   const secret = env("BREWFORECAST_WHOLESALE_TOKEN","");
   if (!/^(https:\/\/[a-zA-Z0-9.-]+|http:\/\/127\.0\.0\.1)(:\d+)?$/.test(base) || secret.length < 32) return {status:"unconfigured"};
   const quotes = $app.findRecordsByFilter("product_events","kind = 'quote'","id",0,0);
+  const orders = env("WHOLESALE_ORDERS","0") === "1" ? require(`${__hooks}/lib/order-ledger.js`).projectionOrders($app) : {};
   const events = [];
   if (body.id && !quotes.some(q=>q.id===body.id)) throw new BadRequestError("Unknown quote");
   for (const q of quotes) {
+    if (orders[q.id]) {
+      if (q.id === body.id) throw new BadRequestError("Manage this commitment in the order ledger");
+      if (orders[q.id].quantity > 0) events.push(orders[q.id]);
+      continue;
+    }
     const key = "wholesale:" + q.id;
     let event = kvGet(key,null);
     if (q.id === body.id) {

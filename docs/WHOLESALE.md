@@ -28,3 +28,5 @@ reports HTTP status (check token and mappings). Unavailable means retry
 later. Invalid or stale snapshots are suppressed after five minutes.
 Stale-pos means the last receipt watermark is absent or over 24 hours old.
 Check POS sync before relying on those quantities. No automatic scheduling.
+
+When WHOLESALE_ORDERS=1, ledger-managed quotes override legacy manual projection states. Only remaining committed units are projected, and completed/cancelled balances are omitted. A receipt that no longer matches after POS synchronization blocks projection instead of silently misrepresenting demand. No receipt creation, stock mutation, or duplicate inventory movement occurs. Manage ledger-backed demand through the order ledger, not legacy quote status controls.

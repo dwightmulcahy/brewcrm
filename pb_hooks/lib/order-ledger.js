@@ -33,6 +33,40 @@ function snapshot(events, quote, now) {
   return state;
 }
 
+// Match only receipts imported from Loyverse for the same account, variant and currency.
+// Deliberately do not create receipts or adjust inventory from the CRM.
+function receiptMatch(app, q, event, variant) {
+  const rows = app.findRecordsByFilter("touches", "external_id = {:key}", "", 1, 0, {key:"loyverse:" + event.receipt});
+  const row = rows[0];
+  if (!row || row.getString("source") !== "loyverse" || row.getString("type") !== "order" ||
+      row.getString("account") !== q.getString("account")) return false;
+  let lines;
+  try { lines = JSON.parse(row.getString("pos_lines")); } catch (_) { return false; }
+  if (!Array.isArray(lines)) return false;
+  const sign = event.kind === "refund" ? -1 : 1;
+  const matched = lines.filter(line => line && line.variant === variant && line.currency === q.getString("currency") &&
+    Number.isFinite(line.quantity) && sign * line.quantity > 0);
+  if (sign === 1) return row.getFloat("amount") >= 0 && matched.reduce((sum,line)=>sum+line.quantity,0) >= event.quantity;
+  return row.getFloat("amount") < 0 && matched.reduce((sum,line)=>sum+Math.round(-line.quantity * Number(line.unit) * 100),0) >= event.amount_minor &&
+    Math.round(-row.getFloat("amount") * 100) >= event.amount_minor;
+}
+
+function projectionOrders(app) {
+  const all = entries(app);
+  const orders = {};
+  for (const e of all.filter(e=>e.kind==="commit")) {
+    const q = app.findRecordById("product_events",e.quote);
+    const variant = e.variant_id || app.findRecordById("products",q.getString("product")).getString("variant_key");
+    const state = snapshot(all,e.quote,Date.now());
+    // A later POS cancellation or correction must not silently produce an inaccurate projection.
+    for (const delivered of all.filter(row=>row.quote===e.quote && ["deliver","refund"].includes(row.kind))) {
+      if (!receiptMatch(app,q,delivered,variant)) reject("Wholesale receipt reconciliation required");
+    }
+    orders[e.quote] = {event_id:e.quote,variant_id:variant,quantity:state.remaining,package:q.getString("pack"),state:"committed",receipt:""};
+  }
+  return orders;
+}
+
 function ledger(app, auth, body) {
   if (env("WHOLESALE_ORDERS", "0") !== "1") return {status:"disabled"};
   if (!auth || auth.collection().name !== "users" || !["administrator","manager"].includes(auth.getString("role"))) throw new ForbiddenError("Manager required");
@@ -58,6 +92,9 @@ function ledger(app, auth, body) {
     if (prior.committed || event.quantity !== q.getFloat("quantity") || !safeInt(event.quantity,1) ||
         !["CRC","USD"].includes(q.getString("currency")) || !safeInt(q.getFloat("unit_minor")) ||
         !Number.isSafeInteger(event.quantity * q.getFloat("unit_minor"))) reject("Invalid commitment");
+    const product = app.findRecordById("products",q.getString("product"));
+    if (!product.getString("variant_key")) reject("Map the product to a POS variant first");
+    event.variant_id = product.getString("variant_key");
     event.currency = q.getString("currency");
     event.unit_minor = q.getFloat("unit_minor");
   } else {
@@ -80,6 +117,11 @@ function ledger(app, auth, body) {
       if (!prior.assets.some(a => a.id === event.asset && !a.returned)) reject("Keg not in order custody");
     }
   }
+  if (["deliver","refund"].includes(event.kind)) {
+    const commitment = all.find(e=>e.quote===body.quote && e.kind==="commit");
+    const variant = commitment.variant_id || app.findRecordById("products",q.getString("product")).getString("variant_key");
+    if (!receiptMatch(app,q,event,variant)) reject("POS receipt does not match account, product, currency or amount");
+  }
   event.fingerprint = fingerprint;
   const row = new Record(app.findCollectionByNameOrId("wholesale_ledger"));
   row.set("event_key",body.key);
@@ -91,4 +133,4 @@ function ledger(app, auth, body) {
   return {status:"ok", ...snapshot(all.concat([{...event,quote:body.quote}]),body.quote,now)};
 }
 
-module.exports = { ledger };
+module.exports = { ledger, projectionOrders };
