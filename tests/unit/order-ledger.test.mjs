@@ -1,0 +1,58 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createRuntime,authUser,requestEvent,Record,ForbiddenError} from './pbfake.mjs';
+
+test('wholesale order ledger enforces state, custody, money, idempotency and authorization',()=>{
+  const rt=createRuntime({env:{WHOLESALE_ORDERS:'0'}});
+  rt.app.defineCollection('product_events');
+  rt.app.defineCollection('wholesale_ledger',{unique:['event_key','sequence']});
+  const route=rt.loadHooks().routes.find(r=>r.path==='/api/crm/v1/orders').handler;
+  const admin=authUser(rt.app,{role:'administrator'}), rep=authUser(rt.app,{role:'salesperson'});
+  const addQuote=(pack='sixtel',currency='CRC',quantity=3,kind='quote')=>{
+    const row=new Record(rt.app.findCollectionByNameOrId('product_events'),{kind,pack,currency,quantity,unit_minor:5000});
+    rt.app.save(row);return row.id;
+  };
+  const quote=addQuote(), other=addQuote(), can=addQuote('can','USD',2);
+  let seq=0;
+  const send=(kind,extra={},auth=admin)=>route(requestEvent({auth,body:{quote,kind,key:'fixture-event-'+String(++seq).padStart(8,'0'),...extra}})).body;
+  assert.equal(send('status').status,'disabled');
+  rt.env.WHOLESALE_ORDERS='1';
+  assert.throws(()=>send('status',{},rep),ForbiddenError);
+  assert.throws(()=>send('status',{quote:'bad'}),/Invalid quote ID/);
+  assert.throws(()=>send('commit',{key:'bad',quantity:3}),/Invalid event key/);
+  assert.throws(()=>send('bogus'),/Invalid order event/);
+  assert.throws(()=>send('commit',{quote:addQuote('can','CRC',1,'tap_on'),quantity:1}),/Quote required/);
+  assert.throws(()=>send('commit',{quantity:1.5}),/Invalid quantities/);
+  assert.throws(()=>send('commit',{quantity:2}),/Invalid commitment/);
+  assert.throws(()=>send('deliver',{quantity:1}),/Commit the order first/);
+  assert.equal(send('commit',{quantity:3}).remaining,3);
+  assert.throws(()=>send('commit',{quantity:3}),/Invalid commitment/);
+  assert.throws(()=>send('cancel',{quantity:4}),/Quantity exceeds/);
+  assert.throws(()=>send('deliver',{quantity:1}),/Unique POS receipt/);
+  assert.throws(()=>send('deliver',{quantity:1,receipt:'r-bad'}),/identified keg/);
+  const first={quantity:1,receipt:'sale-1',asset:'KEG-1',due:'2020-01-01',deposit_minor:1000,key:'fixture-first-delivery'};
+  let state=send('deliver',first);
+  assert.equal(state.delivered,1);assert.equal(state.remaining,2);assert.equal(state.deposit_minor,1000);
+  assert.deepEqual(Array.from(state.overdue),['KEG-1']);
+  assert.equal(send('deliver',first).status,'duplicate');
+  assert.throws(()=>send('deliver',{...first,deposit_minor:1001}),/Event key conflict/);
+  assert.throws(()=>send('deliver',{...first,key:'different-delivery-key'}),/Unique POS receipt/);
+  send('commit',{quote:other,quantity:3});
+  assert.throws(()=>send('deliver',{...first,quote:other,key:'another-delivery-key',receipt:'sale-2'}),/already in custody/);
+  assert.throws(()=>send('refund',{receipt:'refund-1',amount_minor:5001}),/Invalid refund/);
+  assert.equal(send('refund',{receipt:'refund-1',amount_minor:1000}).refunded_minor,1000);
+  assert.throws(()=>send('refund',{receipt:'refund-1',amount_minor:100}),/Invalid refund/);
+  assert.throws(()=>send('return',{asset:'KEG-2'}),/not in order custody/);
+  assert.equal(send('return',{asset:'KEG-1'}).deposit_minor,0);
+  assert.throws(()=>send('return',{asset:'KEG-1'}),/not in order custody/);
+  assert.equal(send('deliver',{...first,quote:other,key:'reuse-delivery-key',receipt:'sale-2'}).delivered,1);
+  assert.equal(send('cancel',{quantity:2}).remaining,0);
+  assert.equal(send('status').history.length,5);
+  send('commit',{quote:can,quantity:2});
+  assert.throws(()=>send('deliver',{quote:can,quantity:2,receipt:'can-sale',asset:'KEG-2'}),/Only keg/);
+  assert.equal(send('deliver',{quote:can,quantity:2,receipt:'can-sale'}).currency,'USD');
+  assert.equal(rt.httpCalls.length,0,'ledger must not mutate POS or inventory');
+  // Every event is append-only and the persisted sequence is monotonic.
+  const rows=rt.app.rows('wholesale_ledger');
+  assert.deepEqual(rows.map(r=>r.sequence),rows.map((_,i)=>i+1));
+});

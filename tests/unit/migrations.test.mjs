@@ -127,3 +127,18 @@ test('products and history are read-only for ordinary REST writes', () => {
   m.down(app);
   assert.ok(!app.cols.has('products'));
 });
+
+test('wholesale ledger migration denies direct REST mutation and protects history on rollback', () => {
+  const app = makeApp();
+  app.countRecords = () => 0;
+  const m = loadMigration('1731200000_wholesale_ledger.js');
+  m.up(app);
+  const c = app.cols.get('wholesale_ledger');
+  assert.deepEqual(rules(c),Array(5).fill(null));
+  assert.equal(c.indexes.length,3);
+  app.countRecords = () => 1;
+  assert.throws(()=>m.down(app),/preserve the wholesale ledger/);
+  app.countRecords = () => 0;
+  m.down(app);
+  assert.ok(!app.cols.has('wholesale_ledger'));
+});

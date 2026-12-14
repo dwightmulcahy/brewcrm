@@ -1,0 +1,94 @@
+const { env } = require(`${__hooks}/lib/shared.js`);
+
+function reject(message) { throw new BadRequestError(message); }
+function safeInt(n, min = 0) { return Number.isSafeInteger(n) && n >= min; }
+function entries(app) {
+  return app.findRecordsByFilter("wholesale_ledger", "", "sequence", 0, 0).map(row => ({
+    key:row.getString("event_key"), quote:row.getString("quote"), actor:row.getString("actor"),
+    sequence:row.getFloat("sequence"), ...JSON.parse(row.getString("payload")),
+  }));
+}
+
+function snapshot(events, quote, now) {
+  const state = { committed:0, delivered:0, cancelled:0, refunded_minor:0, deposit_minor:0, currency:"", unit_minor:0, assets:[], overdue:[] };
+  for (const event of events.filter(e => e.quote === quote)) {
+    if (event.kind === "commit") {
+      state.committed = event.quantity;
+      state.currency = event.currency;
+      state.unit_minor = event.unit_minor;
+    } else if (event.kind === "deliver") {
+      state.delivered += event.quantity;
+      if (event.asset) state.assets.push({ id:event.asset, due:event.due, deposit_minor:event.deposit_minor, returned:false });
+      state.deposit_minor += event.deposit_minor;
+    } else if (event.kind === "cancel") state.cancelled += event.quantity;
+    else if (event.kind === "refund") state.refunded_minor += event.amount_minor;
+    else {
+      const asset = state.assets.find(a => a.id === event.asset && !a.returned);
+      asset.returned = true;
+      state.deposit_minor -= asset.deposit_minor;
+    }
+  }
+  state.remaining = state.committed - state.delivered - state.cancelled;
+  state.overdue = state.assets.filter(a => !a.returned && Date.parse(a.due) < now).map(a => a.id);
+  return state;
+}
+
+function ledger(app, auth, body) {
+  if (env("WHOLESALE_ORDERS", "0") !== "1") return {status:"disabled"};
+  if (!auth || auth.collection().name !== "users" || !["administrator","manager"].includes(auth.getString("role"))) throw new ForbiddenError("Manager required");
+  if (!/^[a-zA-Z0-9]{15}$/.test(String(body.quote || ""))) reject("Invalid quote ID");
+  const all = entries(app);
+  const now = Date.now();
+  const prior = snapshot(all, body.quote, now);
+  if (body.kind === "status") return {status:"ok", ...prior, history:all.filter(e => e.quote === body.quote)};
+  if (!/^[a-zA-Z0-9_-]{16,80}$/.test(String(body.key || ""))) reject("Invalid event key");
+  const event = {kind:body.kind, quantity:body.quantity ?? 0, asset:String(body.asset || "").trim(), due:String(body.due || ""), deposit_minor:body.deposit_minor ?? 0, amount_minor:body.amount_minor ?? 0, receipt:String(body.receipt || "").trim()};
+  const previous = all.find(e => e.key === body.key);
+  // Replay must match exactly, including quote and actor; changed payload is a conflict.
+  const fingerprint = JSON.stringify(event);
+  if (previous) {
+    if (previous.quote !== body.quote || previous.actor !== auth.id || previous.fingerprint !== fingerprint) reject("Event key conflict");
+    return {status:"duplicate", ...prior};
+  }
+  if (!["commit","deliver","cancel","refund","return"].includes(event.kind)) reject("Invalid order event");
+  const q = app.findRecordById("product_events", body.quote);
+  if (q.getString("kind") !== "quote") reject("Quote required");
+  if (!safeInt(event.quantity) || !safeInt(event.amount_minor) || !safeInt(event.deposit_minor)) reject("Invalid quantities or amounts");
+  if (event.kind === "commit") {
+    if (prior.committed || event.quantity !== q.getFloat("quantity") || !safeInt(event.quantity,1) ||
+        !["CRC","USD"].includes(q.getString("currency")) || !safeInt(q.getFloat("unit_minor")) ||
+        !Number.isSafeInteger(event.quantity * q.getFloat("unit_minor"))) reject("Invalid commitment");
+    event.currency = q.getString("currency");
+    event.unit_minor = q.getFloat("unit_minor");
+  } else {
+    if (!prior.committed) reject("Commit the order first");
+    if (event.kind === "deliver" || event.kind === "cancel") {
+      if (!safeInt(event.quantity,1) || event.quantity > prior.remaining) reject("Quantity exceeds remaining order");
+    }
+    if (event.kind === "deliver") {
+      if (!event.receipt || all.some(e => e.kind === "deliver" && e.receipt === event.receipt)) reject("Unique POS receipt required");
+      if (q.getString("pack") === "sixtel") {
+        if (event.quantity !== 1 || !/^[A-Za-z0-9_-]{1,80}$/.test(event.asset) || !Number.isFinite(Date.parse(event.due))) reject("One identified keg and due date required");
+        const custody = all.filter(e => e.asset === event.asset && ["deliver","return"].includes(e.kind));
+        if (custody.length && custody[custody.length-1].kind === "deliver") reject("Keg already in custody");
+      } else if (event.asset || event.deposit_minor || event.due) reject("Only keg deliveries may carry deposits");
+      if (!Number.isSafeInteger(prior.deposit_minor + event.deposit_minor)) reject("Deposit out of range");
+    } else if (event.kind === "refund") {
+      if (!event.receipt || all.some(e => e.kind === "refund" && e.receipt === event.receipt) ||
+          !safeInt(event.amount_minor,1) || event.amount_minor > prior.delivered * prior.unit_minor - prior.refunded_minor) reject("Invalid refund");
+    } else if (event.kind === "return") {
+      if (!prior.assets.some(a => a.id === event.asset && !a.returned)) reject("Keg not in order custody");
+    }
+  }
+  event.fingerprint = fingerprint;
+  const row = new Record(app.findCollectionByNameOrId("wholesale_ledger"));
+  row.set("event_key",body.key);
+  row.set("quote",body.quote);
+  row.set("actor",auth.id);
+  row.set("sequence",all.length ? all[all.length-1].sequence+1 : 1);
+  row.set("payload",JSON.stringify(event));
+  app.save(row);
+  return {status:"ok", ...snapshot(all.concat([{...event,quote:body.quote}]),body.quote,now)};
+}
+
+module.exports = { ledger };
