@@ -2,7 +2,8 @@
   "include": [
     "pb_hooks/**",
     "pb_migrations/**",
-    "scripts/**/*.mjs"
+    "scripts/**/*.mjs",
+    "pb_public/sw.js"
   ],
   "reporter": [
     "text",

@@ -1849,6 +1849,8 @@ new MutationObserver(() => $$("input[type=password]:not([data-pw-toggle])").forE
 $$("input[type=password]").forEach(addPasswordToggle);
 
 // ---------------------------------------------------------------- boot
+// The worker caches only a generic offline fallback, never authenticated data.
+if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
 $("#quickLog").addEventListener("click", () => {
   const m = location.hash.match(/^#\/account\/(\w+)/);
   touchDialog(m ? m[1] : null, render);
