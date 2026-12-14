@@ -361,3 +361,16 @@ test('provider failures never echo credential-bearing response bodies or transpo
     });
   }
 });
+
+test('optional approximate location bias is validated before quota use and never persisted', () => {
+  const rt = createRuntime({env:{GOOGLE_PLACES_API_KEY:'fixture'},routes:[{match:/searchText/,reply:()=>({json:{places:[place('bias-fixture')]}})}]});
+  const crm=rt.lib();
+  for(const bias of [{lat:91,lng:0},{lat:0,lng:181},{lat:'10',lng:5},{lat:10},{lat:NaN,lng:0}]) assert.throws(()=>crm.placesSearch('bar','','u',bias),/Invalid location bias/);
+  assert.equal(rt.httpCalls.length,0);
+  assert.equal(crm.status().places.search_used,0);
+  crm.placesSearch('bar','','u',{lat:10.5423,lng:-85.6833});
+  assert.deepEqual(JSON.parse(rt.httpCalls[0].body).locationBias,{circle:{center:{latitude:10.54,longitude:-85.68},radius:10000}});
+  assert.equal(rt.app.rows('leads')[0].query,'bar');
+  crm.placesSearch('bar','P2','u',null);
+  assert.equal(JSON.parse(rt.httpCalls[1].body).locationBias,undefined);
+});

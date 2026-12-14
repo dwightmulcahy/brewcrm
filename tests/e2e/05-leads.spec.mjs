@@ -53,3 +53,21 @@ test('leads: search, load more, enrich, dismiss, restore, filter, convert', asyn
   await page.getByRole('button', { name: 'Search Google Maps' }).click();
   await expect(toast(page)).toHaveText('Query too short.');
 });
+
+test('location search is opt-in, handles denial and sends rounded bias once',async({page,context})=>{
+  await page.addInitScript(()=>{Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(ok,fail){if(window.__allowLocation)ok({coords:{latitude:10.5423,longitude:-85.6833}});else fail({code:1});}}});});
+  await signInAdmin(page);await page.goto('/#/leads');
+  await page.getByRole('button',{name:'Search near my location'}).click();
+  await expect(page.locator('#lsLocationStatus')).toHaveText('Location unavailable. Enter an area instead.');
+  await page.evaluate(()=>window.__allowLocation=true);
+  await page.getByRole('button',{name:'Search near my location'}).click();
+  await expect(page.locator('#lsLocationStatus')).toHaveText('Location ready for this search.');
+  await page.locator('#lsWhat').fill('bar');
+  const sent=page.waitForRequest(r=>r.url().endsWith('/api/crm/leads/search')&&r.method()==='POST');
+  await page.getByRole('button',{name:'Search Google Maps'}).click();
+  expect((await sent).postDataJSON().locationBias).toEqual({lat:10.54,lng:-85.68});
+  await expect(page.locator('#lsLocationStatus')).toHaveText('');
+  await page.getByRole('button',{name:'Clear location'}).click();
+  await expect(page.locator('#lsClearLocation')).toBeHidden();
+  expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('85.68');
+});
