@@ -1,0 +1,5 @@
+# Offline visit capture
+
+Open Offline visits while connected and signed in. The page lists assigned accounts (all accounts for managers/administrators). Enter a visit note even if the connection drops; queued drafts display online/offline and pending count. Reconnect or use Retry sync. The server checks account ownership again and uses actor-scoped visit keys for idempotency. Conflicts remain visible; discard a failed draft deliberately or contact an administrator. Do not assume a failed request means the visit was not saved: retry with the same key.
+
+This first implementation deliberately keeps drafts only in memory, never localStorage, IndexedDB or a service-worker cache. Keep the tab open; closing, reloading, signing out or browser eviction destroys unsynced drafts. Do not use shared devices for sensitive notes. This does not yet implement an installable PWA or durable opt-in encrypted storage, and does not alter existing authentication storage. The server stores accepted notes in the ordinary activity history. No generic offline CRUD or automatic inventory mutation. Location-biased search remains separate.
