@@ -2,7 +2,7 @@ import {test,expect,signInAdmin,dialog,toast} from './fixtures.mjs';
 
 test('catalog, account quote snapshots and signed product history',async ({page,api})=>{
   const {account} = await api.account('Catalog account');
-  await api.create('touches',{account:account.id,type:'order',source:'loyverse',summary:'Refund',occurred_at:new Date().toISOString(),pos_lines:JSON.stringify([{variant:'v1',name:'IPA',quantity:-2,unit:10,currency:'USD'}])});
+  await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Refund',occurred_at:new Date().toISOString(),pos_lines:JSON.stringify([{variant:'v1',name:'IPA',quantity:-2,unit:10,currency:'USD'}])},'super');
   await signInAdmin(page);
   await page.locator('[data-route=products]').click();
   await page.getByText('Add product').click();
