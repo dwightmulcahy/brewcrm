@@ -5,11 +5,18 @@ import {createRuntime,authUser,requestEvent,Record,ForbiddenError} from './pbfak
 test('wholesale order ledger enforces state, custody, money, idempotency and authorization',()=>{
   const rt=createRuntime({env:{WHOLESALE_ORDERS:'0'}});
   rt.app.defineCollection('product_events');
+  rt.app.defineCollection('products');
+  const account=new Record(rt.app.findCollectionByNameOrId('accounts'),{name:'Test account'});rt.app.save(account);
+  const product=new Record(rt.app.findCollectionByNameOrId('products'),{variant_key:'v-keg',origin_kind:'brewed'});rt.app.save(product);
+  const receipt=(id,currency='CRC',qty=1,amount=50,variant='v-keg',acc=account.id)=>{
+    const row=new Record(rt.app.findCollectionByNameOrId('touches'),{external_id:'loyverse:'+id,account:acc,source:'loyverse',type:'order',amount,pos_lines:JSON.stringify([{variant,currency,quantity:qty,unit:50}])});rt.app.save(row);return row;
+  };
+  receipt('sale-1');receipt('sale-2');receipt('can-sale','USD',2,100);receipt('refund-1','CRC',-1,-50);
   rt.app.defineCollection('wholesale_ledger',{unique:['event_key','sequence']});
   const route=rt.loadHooks().routes.find(r=>r.path==='/api/crm/v1/orders').handler;
   const admin=authUser(rt.app,{role:'administrator'}), rep=authUser(rt.app,{role:'salesperson'});
   const addQuote=(pack='sixtel',currency='CRC',quantity=3,kind='quote')=>{
-    const row=new Record(rt.app.findCollectionByNameOrId('product_events'),{kind,pack,currency,quantity,unit_minor:5000});
+    const row=new Record(rt.app.findCollectionByNameOrId('product_events'),{kind,pack,currency,quantity,unit_minor:5000,product:product.id,account:account.id});
     rt.app.save(row);return row.id;
   };
   const quote=addQuote(), other=addQuote(), can=addQuote('can','USD',2);
@@ -25,12 +32,20 @@ test('wholesale order ledger enforces state, custody, money, idempotency and aut
   assert.throws(()=>send('commit',{quantity:1.5}),/Invalid quantities/);
   assert.throws(()=>send('commit',{quantity:2}),/Invalid commitment/);
   assert.throws(()=>send('deliver',{quantity:1}),/Commit the order first/);
+  product.set('variant_key','');rt.app.save(product);
+  assert.throws(()=>send('commit',{quantity:3}),/Map the product/);
+  product.set('variant_key','v-keg');rt.app.save(product);
   assert.equal(send('commit',{quantity:3}).remaining,3);
   assert.throws(()=>send('commit',{quantity:3}),/Invalid commitment/);
   assert.throws(()=>send('cancel',{quantity:4}),/Quantity exceeds/);
   assert.throws(()=>send('deliver',{quantity:1}),/Unique POS receipt/);
   assert.throws(()=>send('deliver',{quantity:1,receipt:'r-bad'}),/identified keg/);
   const first={quantity:1,receipt:'sale-1',asset:'KEG-1',due:'2020-01-01',deposit_minor:1000,key:'fixture-first-delivery'};
+  assert.throws(()=>send('deliver',{...first,receipt:'unknown'}),/POS receipt does not match/);
+  receipt('wrong-account','CRC',1,50,'v-keg','different');
+  assert.throws(()=>send('deliver',{...first,receipt:'wrong-account'}),/POS receipt does not match/);
+  receipt('wrong-variant','CRC',1,50,'different');
+  assert.throws(()=>send('deliver',{...first,receipt:'wrong-variant'}),/POS receipt does not match/);
   let state=send('deliver',first);
   assert.equal(state.delivered,1);assert.equal(state.remaining,2);assert.equal(state.deposit_minor,1000);
   assert.deepEqual(Array.from(state.overdue),['KEG-1']);
@@ -52,7 +67,30 @@ test('wholesale order ledger enforces state, custody, money, idempotency and aut
   assert.throws(()=>send('deliver',{quote:can,quantity:2,receipt:'can-sale',asset:'KEG-2'}),/Only keg/);
   assert.equal(send('deliver',{quote:can,quantity:2,receipt:'can-sale'}).currency,'USD');
   assert.equal(rt.httpCalls.length,0,'ledger must not mutate POS or inventory');
+  // Projection contains only the outstanding commitment; quote IDs remain stable.
+  const proj=rt.ctx.require(rt.ctx.__hooks+'/lib/order-ledger.js').projectionOrders(rt.app);
+  assert.equal(proj[quote].quantity,0);assert.equal(proj[other].quantity,2);assert.equal(proj[can].quantity,0);
+  const deleted=rt.app.findFirstRecordByData('touches','external_id','loyverse:sale-1');rt.app.delete(deleted);
+  assert.throws(()=>rt.ctx.require(rt.ctx.__hooks+'/lib/order-ledger.js').projectionOrders(rt.app),/reconciliation required/);
   // Every event is append-only and the persisted sequence is monotonic.
   const rows=rt.app.rows('wholesale_ledger');
   assert.deepEqual(rows.map(r=>r.sequence),rows.map((_,i)=>i+1));
+});
+
+test('BrewForecast snapshot overrides legacy quote demand with remaining ledger commitment',()=>{
+  const secret='z'.repeat(36),rt=createRuntime({env:{WHOLESALE_ORDERS:'1',BREWFORECAST_WHOLESALE:'1',BREWFORECAST_URL:'https://forecast.local',BREWFORECAST_WHOLESALE_TOKEN:secret},routes:[{match:/projection$/,reply:()=>({json:{version:1,stocks:[],schedule:[],capacity:[],demand:[],generated_at:new Date().toISOString(),receipt_watermark:new Date().toISOString()}})}]});
+  for(const n of ['products','product_events','wholesale_ledger'])rt.app.defineCollection(n);
+  const admin=authUser(rt.app,{role:'administrator'});
+  const p=new Record(rt.app.findCollectionByNameOrId('products'),{variant_key:'v',origin_kind:'brewed'});rt.app.save(p);
+  const q=new Record(rt.app.findCollectionByNameOrId('product_events'),{kind:'quote',quantity:3,unit_minor:100,pack:'can',currency:'CRC',product:p.id});rt.app.save(q);
+  const reg=rt.loadHooks();
+  const invoke=(path,body)=>reg.routes.find(r=>r.path===path).handler(requestEvent({auth:admin,body})).body;
+  const order=(kind,quantity,key)=>invoke('/api/crm/v1/orders',{kind,quantity,key,quote:q.id});
+  order('commit',3,'fixture-commit-12345');
+  order('cancel',1,'fixture-cancel-12345');
+  assert.equal(invoke('/api/crm/v1/wholesale',{}).status,'ok');
+  assert.equal(JSON.parse(rt.httpCalls.at(-1).body).events[0].quantity,2);
+  assert.throws(()=>invoke('/api/crm/v1/wholesale',{id:q.id,state:'potential'}),/Manage this commitment/);
+  order('cancel',2,'fixture-cancel-67890');
+  invoke('/api/crm/v1/wholesale',{});assert.deepEqual(JSON.parse(rt.httpCalls.at(-1).body).events,[]);
 });
