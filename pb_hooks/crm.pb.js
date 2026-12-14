@@ -253,7 +253,28 @@ onRecordCreate((e) => {
 }, "touches");
 
 onRecordCreateRequest((e) => {
-  if (e.auth && !e.record.getString("user")) e.record.set("user", e.auth.id);
+  if (e.auth && e.auth.collection().name === "users") {
+    if ((e.record.getString("source") && e.record.getString("source") !== "manual") ||
+        e.record.getString("external_id") || e.record.getString("pos_lines")) throw new ForbiddenError("Integration provenance is server managed");
+    e.record.set("user", e.auth.id);
+  }
+  e.next();
+}, "touches");
+
+onRecordUpdateRequest((e) => {
+  if (e.auth && e.auth.collection().name === "users") {
+    const before=e.record.original();
+    if ((before.getString("source") && before.getString("source") !== "manual") || before.getString("external_id") ||
+        (e.record.getString("source") && e.record.getString("source") !== "manual") ||
+        e.record.getString("external_id") || e.record.getString("pos_lines") ||
+        before.getString("user") !== e.record.getString("user")) throw new ForbiddenError("Integration provenance is server managed");
+  }
+  e.next();
+}, "touches");
+
+onRecordDeleteRequest((e) => {
+  if (e.auth && e.auth.collection().name === "users" &&
+      ((e.record.getString("source") && e.record.getString("source") !== "manual") || e.record.getString("external_id"))) throw new ForbiddenError("Imported and replayed visits cannot be deleted");
   e.next();
 }, "touches");
 

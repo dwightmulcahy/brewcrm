@@ -297,7 +297,7 @@ describe('record hooks', () => {
     const t4 = new Record(rt.app.findCollectionByNameOrId('touches'), { user: 'other' });
     stamp(requestEvent({ auth: me, record: t4 }));
     stamp(requestEvent({ auth: null, record: t4 }));
-    assert.strictEqual(t4.get('user'), 'other');
+    assert.strictEqual(t4.get('user'), me.id);
 
     const after = recordHook('onRecordAfterCreateSuccess', 'touches')[0];
     const acc = new Record(rt.app.findCollectionByNameOrId('accounts'), { name: 'Bar' });
@@ -558,4 +558,28 @@ test('OAuth callback removes sensitive query data before request logging and san
   event.request.url.rawQuery = 'error=private-code-fixture&state=secret-state';
   assert.equal(cb(event).redirect, '/#/settings?google=authorization_failed');
   assert.equal(event.request.url.rawQuery, '');
+});
+
+test('integration activity provenance and replay identifiers cannot be forged or modified by CRM users',()=>{
+  const {rt,recordHook}=boot(),app=rt.app;
+  const admin=authUser(app,{role:'administrator'});
+  const superuser=new Record({name:'_superusers'},{id:'super'});
+  const col=app.findCollectionByNameOrId('touches');
+  const create=recordHook('onRecordCreateRequest','touches')[0],update=recordHook('onRecordUpdateRequest','touches')[0],del=recordHook('onRecordDeleteRequest','touches')[0];
+  const event=(record,auth=admin)=>requestEvent({record,auth});
+  for(const data of [{source:'loyverse'},{source:'gmail'},{external_id:'loyverse:fake'},{pos_lines:'[]'}]){
+    assert.throws(()=>create(event(new Record(col,data))),ForbiddenError);
+  }
+  const manual=new Record(col,{source:'manual',user:admin.id});app.save(manual);
+  update(event(manual));del(event(manual));
+  for(const [key,value] of [['external_id','loyverse:fake'],['source','loyverse'],['pos_lines','[]'],['user','different']]){
+    const row=app.findRecordById('touches',manual.id);row.set(key,value);
+    assert.throws(()=>update(event(row)),ForbiddenError);
+  }
+  for(const data of [{source:'loyverse',external_id:'loyverse:real'},{source:'manual',external_id:'offline-visit:real'},{source:'gmail'}]){
+    const row=new Record(col,data);create(event(row,superuser));app.save(row);
+    assert.throws(()=>update(event(row)),ForbiddenError);
+    assert.throws(()=>del(event(row)),ForbiddenError);
+    update(event(row,superuser));del(event(row,superuser));
+  }
 });

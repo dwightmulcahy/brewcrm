@@ -3,7 +3,7 @@ import { test, expect, signInAdmin } from './fixtures.mjs';
 test('mobile sales reconcile signed receipts and separate current pipeline', async ({ page, api }) => {
   const date = '2025-01-12T12:00:00.000Z';
   const { account } = await api.account('Dashboard fixture', { last_order_at: date }, { stage: 'recurring', value: 500, stage_changed_at: date, next_followup_at: date });
-  for (const amount of [100, -25]) await api.create('touches', { account: account.id, type: 'order', external_id: 'loyverse:test' + amount, occurred_at: date, summary: 'Fixture', amount });
+  for (const amount of [100, -25]) await api.call('POST','/api/collections/touches/records', { account: account.id, type: 'order', source:'loyverse', external_id: 'loyverse:test' + amount, occurred_at: date, summary: 'Fixture', amount },'super');
   await signInAdmin(page);
   await page.locator('[data-route=sales]').click();
   await page.setViewportSize({width: 390, height: 844});
