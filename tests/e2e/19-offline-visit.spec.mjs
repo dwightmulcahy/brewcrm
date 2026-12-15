@@ -4,7 +4,7 @@ test('offline visits queue, reconnect, retry and discard without storing drafts'
   await signInAdmin(page);
   await page.goto('/#/offline-visits');
   await expect(page.getByRole('heading',{name:'Offline visits'})).toBeVisible();
-  await page.getByLabel('Account',{exact:true}).selectOption(account.id);
+  await page.locator('#offlineVisit select[name="account"]').selectOption(account.id);
   await context.setOffline(true);
   await expect(page.locator('#visitSyncStatus')).toContainText('Offline');
   await page.getByLabel('What happened').fill('Offline fixture note');
@@ -33,14 +33,14 @@ test('encrypted visit vault rejects tampering and wrong passphrases without repl
   await page.goto('/#/offline-visits');
   await expect(page.getByRole('heading',{name:'Offline visits'})).toBeVisible();
   const unlock=async(value)=>{
-    await page.getByLabel('Offline passphrase').fill(value);
+    await page.locator('#visitVault input[name="passphrase"]').fill(value);
     await page.getByRole('button',{name:'Enable or unlock encrypted drafts'}).click();
   };
   await unlock(passphrase);
   await expect(page.locator('#vaultStatus')).toHaveText('Encrypted storage unlocked');
   await context.setOffline(true);
   await page.getByLabel('Account',{exact:true}).selectOption(account.id);
-  await page.getByLabel('What happened').fill('Encrypted recovery fixture note');
+  await page.locator('#offlineVisit textarea[name="summary"]').fill('Encrypted recovery fixture note');
   await page.getByRole('button',{name:'Queue visit'}).click();
   await expect(page.locator('#visitSyncStatus')).toContainText('1 pending visits');
   const saved=await page.evaluate(()=>{
