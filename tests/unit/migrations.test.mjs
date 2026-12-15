@@ -142,3 +142,10 @@ test('wholesale ledger migration denies direct REST mutation and protects histor
   m.down(app);
   assert.ok(!app.cols.has('wholesale_ledger'));
 });
+
+test('deal package estimate migration is additive and rollback preserves legacy totals',()=>{
+  const app=makeApp();loadMigration('1730700000_init_crm.js').up(app);
+  const fields=app.cols.get('deals').fields,m=loadMigration('1731300000_deal_package_estimate.js');
+  m.up(app);assert.ok(fields.getByName('package_estimate'));assert.equal(fields.getByName('package_estimate').max,2000);
+  m.down(app);assert.ok(!fields.getByName('package_estimate'));assert.ok(fields.getByName('est_liters_month'));assert.ok(fields.getByName('value'));
+});

@@ -260,3 +260,11 @@ dialog h2 { margin-bottom: 12px; }
 .topbar { flex-wrap:wrap; }
 .nav { min-width:0; flex-wrap:wrap; }
 @media (max-width: 820px) { .nav { flex-wrap:nowrap; } }
+
+/* Package estimates fit narrow deal dialogs without horizontal scrolling. */
+.deal-packages { min-width:0; border:1px solid var(--line); border-radius:var(--r-md); padding:12px; }
+.deal-package-grid { display:grid; grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr)); gap:8px; align-items:center; }
+.deal-package-grid input { min-width:0; width:100%; }
+.deal-package-grid > span { overflow-wrap:anywhere; }
+.deal-package-grid > span:nth-child(-n+3) { font-size:.85rem; font-weight:600; }
+#dealPackages:disabled { opacity:.65; }

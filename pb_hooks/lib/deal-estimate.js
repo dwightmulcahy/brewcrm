@@ -1,0 +1,27 @@
+// US liquid measure, 31 US gallons per beer barrel.
+const volumes = {can12:0.35488235475,can16:0.473176473,sixtel:19.557960884,half_bbl:58.673882652};
+
+function calculate(record) {
+  const raw=record.getString("package_estimate");
+  if (!raw) return; // Existing manual estimates remain unchanged until explicitly converted.
+  let rows;
+  try { rows=JSON.parse(raw); } catch (_) { throw new BadRequestError("Invalid package estimate"); }
+  if (!rows || typeof rows !== "object" || Array.isArray(rows) || Object.keys(rows).length!==4 ||
+      Object.keys(volumes).some(key=>!Object.prototype.hasOwnProperty.call(rows,key))) throw new BadRequestError("Four package formats required");
+  if (!["CRC","USD"].includes(record.getString("currency"))) throw new BadRequestError("Package estimate requires CRC or USD");
+  let liters=0, minor=0;
+  const normalized={};
+  for (const [key,volume] of Object.entries(volumes)) {
+    const row=rows[key];
+    if (!row || !Number.isSafeInteger(row.quantity) || row.quantity<0 || row.quantity>1000000 ||
+        !Number.isSafeInteger(row.unit_minor) || row.unit_minor<0 || row.unit_minor>1000000000) throw new BadRequestError("Invalid package quantity or price");
+    normalized[key]={quantity:row.quantity,unit_minor:row.unit_minor};
+    liters+=row.quantity*volume;
+    minor+=row.quantity*row.unit_minor;
+  }
+  record.set("package_estimate",JSON.stringify(normalized));
+  record.set("est_liters_month",Math.round(liters*100)/100);
+  record.set("value",minor/100);
+}
+
+module.exports={calculate};
