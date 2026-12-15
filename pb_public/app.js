@@ -7,6 +7,18 @@ pb.autoCancellation(false);
 const spanish = localStorage.getItem("brewcrm.language") === "es";
 const locale = spanish ? "es-CR" : "en-CR";
 const messages = {
+  "Monthly package estimate": "Estimación mensual por presentación",
+  "Units per month": "Unidades por mes",
+  "Unit selling price": "Precio de venta unitario",
+  "12 oz cans": "Latas de 12 oz",
+  "16 oz cans": "Latas de 16 oz",
+  "Sixtel (1/6 bbl)": "Barril de 1/6 bbl",
+  "Half barrel (1/2 bbl)": "Barril de 1/2 bbl",
+  "Calculate from package quantities": "Calcular según cantidades por presentación",
+  "Existing manual estimate. Enable package calculation to replace it.": "Estimación manual existente. Activa el cálculo por presentación para reemplazarla.",
+  "Enter quantities and prices in the selected currency. Totals are calculated automatically.": "Ingresa las cantidades y los precios en la moneda seleccionada. Los totales se calculan automáticamente.",
+  "Monthly package totals": "Totales mensuales por presentación",
+  "Changing currency does not convert prices.": "Cambiar la moneda no convierte los precios.",
   "Encrypted drafts on this device": "Borradores cifrados en este dispositivo",
   "Use only on a private device. Choose a separate passphrase of at least 12 characters.": "Úsalo solo en un dispositivo privado. Elige una frase de al menos 12 caracteres.",
   "Offline passphrase": "Frase de acceso sin conexión",
@@ -1619,15 +1631,19 @@ function contactDialog(accountId, c, done) {
   });
 }
 
+// Package sizes use US fluid ounces and US beer barrels; prices are in the selected currency.
+const DEAL_PACKS=[["can12","12 oz cans",0.35488235475],["can16","16 oz cans",0.473176473],["sixtel","Sixtel (1/6 bbl)",19.557960884],["half_bbl","Half barrel (1/2 bbl)",58.673882652]];
 async function dealDialog(accountId, d, done) {
   d = d || {};
+  const saved=d.package_estimate ? JSON.parse(d.package_estimate) : {};
+  const legacy=!!d.id && !d.package_estimate;
   let picker = "";
   if (!accountId) {
     const accts = await pb.collection("accounts").getFullList({ sort: "name", fields: "id,name" });
     if (!accts.length) return toast(tr("Add an account first."), true);
     picker = `<label>${tr("Account")}<select name="account">${accts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>`;
   }
-  openDialog(`
+  const dlg=openDialog(`
     <form class="form">
       <h2>${d.id ? tr("Edit deal") : tr("New deal")}</h2>
       ${picker}
@@ -1637,8 +1653,17 @@ async function dealDialog(accountId, d, done) {
       </div>
       <div class="grid-2">
         <label>${tr("Currency")}<select name="currency">${options([["CRC","CRC"],["USD","USD"]],d.currency || STATUS.currency)}</select></label>
-        <label>${tr("Value per month")}<input name="value" type="number" min="0" step="any" value="${d.value ?? ""}"></label>
-        <label>${tr("Est. liters per month")}<input name="est_liters_month" type="number" min="0" step="any" value="${d.est_liters_month ?? ""}"></label>
+      </div>
+      ${legacy ? `<label class="row"><input id="dealUsePackages" type="checkbox" style="width:auto"> ${tr("Calculate from package quantities")}</label><p class="muted small">${tr("Existing manual estimate. Enable package calculation to replace it.")}</p>` : ""}
+      <fieldset id="dealPackages" class="deal-packages" ${legacy?"disabled":""}>
+        <legend>${tr("Monthly package estimate")}</legend>
+        <p class="small muted">${tr("Enter quantities and prices in the selected currency. Totals are calculated automatically.")} ${tr("Changing currency does not convert prices.")}</p>
+        <div class="deal-package-grid"><span>${tr("Package")}</span><span>${tr("Units per month")}</span><span>${tr("Unit selling price")}</span>
+        ${DEAL_PACKS.map(([key,label])=>`<span>${tr(label)}</span><input type="number" min="0" max="1000000" step="1" id="qty_${key}" aria-label="${tr(label)} · ${tr("Units per month")}" value="${saved[key]?.quantity ?? 0}"><input type="number" min="0" max="10000000" step=".01" id="price_${key}" aria-label="${tr(label)} · ${tr("Unit selling price")}" value="${(saved[key]?.unit_minor ?? 0)/100}">`).join("")}</div>
+      </fieldset>
+      <div class="grid-2" role="group" aria-label="${tr("Monthly package totals")}" aria-live="polite">
+        <label>${tr("Est. liters per month")}<input name="est_liters_month" type="number" min="0" step="any" value="${d.est_liters_month ?? ""}" ${legacy?"":"readonly"}></label>
+        <label>${tr("Value per month")}<input name="value" type="number" min="0" step="any" value="${d.value ?? ""}" ${legacy?"":"readonly"}></label>
       </div>
       <label>${tr("Next step")}<input name="next_step" value="${esc(d.next_step)}"></label>
       <label>${tr("Next follow-up")}<input type="datetime-local" name="next_followup_at" value="${d.next_followup_at ? toLocalInput(d.next_followup_at) : ""}"></label>
@@ -1649,10 +1674,35 @@ async function dealDialog(accountId, d, done) {
         <button class="btn btn-primary" type="submit">${tr("Save deal")}</button>
       </div>
     </form>`, async (data) => {
+    if (!$("#dealPackages").disabled) data.package_estimate=JSON.stringify(packageRows());
     if (accountId) data.account = accountId;
     if (d.id) await pb.collection("deals").update(d.id, data); else await pb.collection("deals").create(data);
     toast(tr("Deal saved")); done && done();
   });
+  const form=$("form",dlg);
+  const packField=$("#dealPackages",dlg);
+  const packageRows=()=>Object.fromEntries(DEAL_PACKS.map(([key])=>[key,{
+    quantity:Number($("#qty_"+key,dlg).value),
+    unit_minor:Math.round(Number($("#price_"+key,dlg).value)*100),
+  }]));
+  const refreshTotals=()=>{
+    if (packField.disabled) return;
+    const rows=packageRows();
+    const liters=DEAL_PACKS.reduce((sum,[key,,volume])=>sum+rows[key].quantity*volume,0);
+    const minor=Object.values(rows).reduce((sum,row)=>sum+row.quantity*row.unit_minor,0);
+    form.elements.est_liters_month.value=(Math.round(liters*100)/100).toFixed(2);
+    form.elements.value.value=(minor/100).toFixed(2);
+  };
+  packField.addEventListener("input",refreshTotals);
+  const toggle=$("#dealUsePackages",dlg);
+  if (toggle) toggle.addEventListener("change",()=>{
+    packField.disabled=!toggle.checked;
+    form.elements.value.readOnly=toggle.checked;
+    form.elements.est_liters_month.readOnly=toggle.checked;
+    if (toggle.checked) refreshTotals();
+    else { form.elements.value.value=d.value ?? ""; form.elements.est_liters_month.value=d.est_liters_month ?? ""; }
+  });
+  refreshTotals();
   const del = $("#delD");
   if (del) del.addEventListener("click", async () => {
     if (!confirm(tr("Delete this deal?"))) return;

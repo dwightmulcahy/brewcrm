@@ -607,3 +607,21 @@ test('overdue keg digest is opt-in, owner-scoped, includes unassigned accounts f
   assert.match(sent.find(m=>m.to[0].address===admin.email()).text,/Barriles vencidos: 1/);
   assert.doesNotMatch(JSON.stringify(sent),/PRIVATE-KEG|Confidential account|RETURNED-KEG/);
 });
+
+test('deal package estimates validate four formats and calculate authoritative liters and currency value on every save',()=>{
+  const {rt,recordHook}=boot(),col=rt.app.findCollectionByNameOrId('deals');
+  const create=recordHook('onRecordCreate','deals')[0],update=recordHook('onRecordUpdate','deals')[0];
+  const rows={can12:{quantity:24,unit_minor:150},can16:{quantity:12,unit_minor:200},sixtel:{quantity:2,unit_minor:12000},half_bbl:{quantity:1,unit_minor:26000}};
+  const d=new Record(col,{currency:'USD',package_estimate:JSON.stringify(rows),value:1,est_liters_month:1});
+  create(requestEvent({record:d}));assert.equal(d.getFloat('est_liters_month'),111.99);assert.equal(d.getFloat('value'),560);
+  rt.app.save(d);
+  const changed=rt.app.findRecordById('deals',d.id);changed.set('value',999);changed.set('est_liters_month',999);
+  update(requestEvent({record:changed}));assert.equal(changed.getFloat('est_liters_month'),111.99);assert.equal(changed.getFloat('value'),560);
+  changed.set('package_estimate','');assert.throws(()=>update(requestEvent({record:changed})),/cannot be cleared/);
+  const bad=(raw,currency='USD')=>create(requestEvent({record:new Record(col,{currency,package_estimate:raw})}));
+  assert.throws(()=>bad('bad'),/Invalid package estimate/);
+  for(const raw of ['null','[]','{}',JSON.stringify({...rows,half_bbl:undefined,other:rows.half_bbl})])assert.throws(()=>bad(raw),/Four package formats/);
+  assert.throws(()=>bad(JSON.stringify(rows),'EUR'),/CRC or USD/);
+  for(const row of [null,{quantity:-1,unit_minor:1},{quantity:1.5,unit_minor:1},{quantity:1000001,unit_minor:1},{quantity:1,unit_minor:-1},{quantity:1,unit_minor:1000000001},{quantity:1,unit_minor:1.1}])assert.throws(()=>bad(JSON.stringify({...rows,can12:row})),/Invalid package quantity or price/);
+  const legacy=new Record(col,{value:50,est_liters_month:25});create(requestEvent({record:legacy}));assert.equal(legacy.getFloat('value'),50);assert.equal(legacy.getFloat('est_liters_month'),25);
+});

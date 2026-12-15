@@ -62,12 +62,15 @@ test('account lifecycle: create, edit, contacts, deals, activity, delete', async
   await page.getByRole('button', { name: 'Add deal' }).click();
   await dlg.getByLabel('Title').fill('2 taps');
   await dlg.getByLabel('Stage').selectOption('proposal');
-  await dlg.getByLabel(/Value per month/).fill('150000');
-  await dlg.getByLabel('Est. liters per month').fill('60');
+  await dlg.getByLabel('Currency').selectOption('CRC');
+  await dlg.locator('#qty_sixtel').fill('3');
+  await dlg.locator('#price_sixtel').fill('50000');
+  await expect(dlg.getByLabel('Value per month')).toHaveValue('150000.00');
+  await expect(dlg.getByLabel('Est. liters per month')).toHaveValue('58.67');
   await dlg.getByLabel('Next step').fill('Send price list');
   await dlg.getByRole('button', { name: 'Save deal' }).click();
   await expect(toast(page)).toHaveText('Deal saved');
-  await expect(page.getByText('60 L/mo · Next: Send price list')).toBeVisible();
+  await expect(page.getByText('58.67 L/mo · Next: Send price list')).toBeVisible();
   await page.locator('.contact', { hasText: 'Draft placement' }).getByRole('button', { name: 'Edit' }).click();
   await dlg.getByLabel('Stage').selectOption('lost');
   await dlg.getByLabel('Lost reason').fill('Exclusive with a big brand');
