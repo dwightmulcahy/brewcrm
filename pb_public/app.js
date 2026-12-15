@@ -7,6 +7,49 @@ pb.autoCancellation(false);
 const spanish = localStorage.getItem("brewcrm.language") === "es";
 const locale = spanish ? "es-CR" : "en-CR";
 const messages = {
+  "Back": "Volver",
+  "Returned": "Devuelto",
+  "In custody": "En custodia",
+  "commit": "confirmar",
+  "deliver": "entregar",
+  "cancel": "cancelar",
+  "refund": "reembolsar",
+  "return": "devolver",
+  "Wholesale orders": "Pedidos mayoristas",
+  "Order quote": "Cotización del pedido",
+  "No quotes for this account.": "No hay cotizaciones para esta cuenta.",
+  "Wholesale orders are disabled.": "Los pedidos mayoristas están desactivados.",
+  "Order action": "Acción del pedido",
+  "Commit order": "Confirmar pedido",
+  "Record delivery": "Registrar entrega",
+  "Cancel remaining units": "Cancelar unidades pendientes",
+  "Record refund": "Registrar reembolso",
+  "Record keg return": "Registrar devolución de barril",
+  "Keg ID": "ID del barril",
+  "Return due date": "Fecha límite de devolución",
+  "Deposit amount": "Importe del depósito",
+  "Refund amount": "Importe del reembolso",
+  "Outstanding units": "Unidades pendientes",
+  "Deposit balance": "Saldo de depósitos",
+  "Refunds": "Reembolsos",
+  "Overdue kegs": "Barriles vencidos",
+  "Order history": "Historial del pedido",
+  "Retry pending order event": "Reintentar evento pendiente",
+  "Confirm receipt in Loyverse before recording a delivery or refund.": "Confirma el recibo en Loyverse antes de registrar una entrega o reembolso.",
+  "Order event recorded": "Evento del pedido registrado",
+  "Order event pending. Retry with the same key.": "Evento pendiente. Reintenta con la misma clave.",
+  "Manager access required": "Se requiere acceso de gerente",
+  "Encrypted drafts on this device": "Borradores cifrados en este dispositivo",
+  "Use only on a private device. Choose a separate passphrase of at least 12 characters.": "Úsalo solo en un dispositivo privado. Elige una frase de al menos 12 caracteres.",
+  "Offline passphrase": "Frase de acceso sin conexión",
+  "Enable or unlock encrypted drafts": "Activar o desbloquear borradores cifrados",
+  "Remove encrypted drafts": "Eliminar borradores cifrados",
+  "Encrypted storage unlocked": "Almacenamiento cifrado desbloqueado",
+  "Encrypted storage locked": "Almacenamiento cifrado bloqueado",
+  "Memory only": "Solo memoria",
+  "Could not unlock or save encrypted drafts. Check the passphrase and use one tab.": "No se pudieron desbloquear o guardar los borradores. Verifica la frase y usa una sola pestaña.",
+  "Remove the encrypted draft copy? Unsynced saved drafts may be lost.": "¿Eliminar la copia cifrada? Se pueden perder borradores sin sincronizar.",
+  "Too many pending visits": "Demasiadas visitas pendientes",
   "Monthly package estimate": "Estimación mensual por presentación",
   "Units per month": "Unidades por mes",
   "Unit selling price": "Precio de venta unitario",
@@ -1401,6 +1444,65 @@ async function productHistory(account) {
   });
 }
 
+// ---------------------------------------------------------------- wholesale order management
+route("orders", async account => {
+  const user=pb.authStore.record;
+  if (!["administrator","manager"].includes(user.role)) {
+    app.innerHTML=`<h1>${tr("Wholesale orders")}</h1><p role="alert">${tr("Manager access required")}</p>`;return;
+  }
+  const quotes=await pb.collection("product_events").getFullList({filter:pb.filter("account = {:account} && kind = 'quote'",{account}),sort:"-created"});
+  app.innerHTML=`<div class="page-head"><h1>${tr("Wholesale orders")}</h1><a href="#/account/${esc(account)}" class="btn">${tr("Back")}</a></div>
+    <section class="panel">${quotes.length ? `<label>${tr("Order quote")}<select id="orderQuote" aria-label="${tr("Order quote")}">${options(quotes.map(q=>[q.id,q.product_name+" × "+q.quantity+" · "+q.currency+" "+(q.total_minor/100).toFixed(2)]))}</select></label><div id="orderView"></div>` : `<p>${tr("No quotes for this account.")}</p>`}</section>`;
+  if (!quotes.length) return;
+  let pending=null;
+  const send=body=>api("/v1/orders",{method:"POST",body});
+  const draw=async()=>{
+    const q=quotes.find(q=>q.id===$("#orderQuote").value);
+    const s=await send({quote:q.id,kind:"status"});
+    const view=$("#orderView");
+    if(s.status==="disabled") {view.innerHTML=`<p role="status">${tr("Wholesale orders are disabled.")}</p>`;return;}
+    const money=n=>esc(q.currency)+" "+(n/100).toFixed(2);
+    view.innerHTML=`<div role="status" class="panel">
+      <p>${tr("Committed")}: ${s.committed} · ${tr("Fulfilled")}: ${s.delivered} · ${tr("Cancelled")}: ${s.cancelled} · ${tr("Outstanding units")}: ${s.remaining}</p>
+      <p>${tr("Deposit balance")}: ${money(s.deposit_minor)} · ${tr("Refunds")}: ${money(s.refunded_minor)}</p>
+      <p>${tr("Overdue kegs")}: ${esc(s.overdue.join(", ") || "—")}</p>
+      <ul>${s.assets.map(x=>`<li>${esc(x.id)} · ${esc(x.due)} · ${money(x.deposit_minor)} · ${x.returned?tr("Returned"):tr("In custody")}</li>`).join("")}</ul></div>
+      <p>${tr("Confirm receipt in Loyverse before recording a delivery or refund.")}</p>
+      <form id="orderEvent" class="form">
+        <label>${tr("Order action")}<select name="kind" aria-label="${tr("Order action")}">${options(s.committed ? [["deliver",tr("Record delivery")],["cancel",tr("Cancel remaining units")],["refund",tr("Record refund")],["return",tr("Record keg return")]] : [["commit",tr("Commit order")]])}</select></label>
+        <label>${tr("Quantity")}<input name="quantity" type="number" min="1" step="1" value="${s.committed?1:q.quantity}"></label>
+        <label>${tr("Receipt")}<input name="receipt" maxlength="100"></label>
+        <label>${tr("Keg ID")}<input name="asset" maxlength="80"></label>
+        <label>${tr("Return due date")}<input name="due" type="date"></label>
+        <label>${tr("Deposit amount")} (${esc(q.currency)})<input name="deposit" type="number" min="0" step=".01"></label>
+        <label>${tr("Refund amount")} (${esc(q.currency)})<input name="refund" type="number" min="0" step=".01"></label>
+        <button type="submit" class="btn btn-primary">${tr("Save")}</button>
+      </form><button id="orderRetry" class="btn" hidden>${tr("Retry pending order event")}</button><p id="orderPending" role="status"></p>
+      <h2>${tr("Order history")}</h2><ol>${s.history.map(e=>`<li>${esc(tr(e.kind))} · ${esc(e.quantity)} · ${esc(e.receipt)} ${esc(e.asset)}</li>`).join("")}</ol>`;
+    const transmit=async()=>{
+      const form=$("#orderEvent");
+      for(const el of form.elements) el.disabled=true;
+      $("#orderQuote").disabled=true;$("#orderRetry").disabled=true;
+      try {await send(pending);pending=null;$("#orderQuote").disabled=false;toast(tr("Order event recorded"));await draw();}
+      catch (_) {$("#orderPending").textContent=tr("Order event pending. Retry with the same key.");$("#orderRetry").hidden=false;$("#orderRetry").disabled=false;}
+    };
+    $("#orderEvent").onsubmit=async e=>{
+      e.preventDefault();
+      const data=formData(e.currentTarget);
+      const body={quote:q.id,key:crypto.randomUUID(),kind:data.kind};
+      if(["commit","deliver","cancel"].includes(data.kind)) body.quantity=data.quantity;
+      if(["deliver","refund"].includes(data.kind)) body.receipt=data.receipt;
+      if(data.kind==="deliver" && q.pack==="sixtel") Object.assign(body,{asset:data.asset,due:data.due,deposit_minor:Math.round((data.deposit||0)*100)});
+      if(data.kind==="return") body.asset=data.asset;
+      if(data.kind==="refund") body.amount_minor=Math.round((data.refund||0)*100);
+      pending=body;await transmit();
+    };
+    $("#orderRetry").onclick=transmit;
+  };
+  $("#orderQuote").onchange=draw;
+  await draw();
+});
+
 route("account", async (id) => {
   const [a, contacts, deals, touches] = await Promise.all([
     pb.collection("accounts").getOne(id),
@@ -1417,6 +1519,7 @@ route("account", async (id) => {
       </div>
       <div class="row">
         <button class="btn" id="history">${tr("Product history")}</button>
+        ${["administrator","manager"].includes(pb.authStore.record.role) ? `<a class="btn" href="#/orders/${esc(a.id)}">${tr("Wholesale orders")}</a>` : ""}
         <button class="btn" id="editAcc">${tr("Edit")}</button>
         <button class="btn btn-primary" id="logHere">${tr("Log activity")}</button>
       </div>

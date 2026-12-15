@@ -28,6 +28,7 @@ const env = {
   APP_URL: E2E.baseURL,
   RATE_LIMITS: '0',
   BREWFORECAST_WHOLESALE: "1",
+  WHOLESALE_ORDERS: "1",
   BREWFORECAST_URL: process.env.E2E_FORECAST_URL || mock,
   BREWFORECAST_WHOLESALE_TOKEN: "fixture-only-forecast-test-0000000001",
   PB_ADMIN_EMAIL: E2E.admin.email,
