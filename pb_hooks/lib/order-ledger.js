@@ -133,4 +133,19 @@ function ledger(app, auth, body) {
   return {status:"ok", ...snapshot(all.concat([{...event,quote:body.quote}]),body.quote,now)};
 }
 
-module.exports = { ledger, projectionOrders };
+// Owner-scoped digest counts; no receipt, customer or keg identifiers in email.
+function overdueFor(app,user,now) {
+  if (env("WHOLESALE_ORDERS","0") !== "1") return 0;
+  const all=entries(app);
+  const owned=app.findRecordsByFilter("accounts","owner = {:owner}","id",0,0,{owner:user.id});
+  const unassigned=user.getString("role")==="administrator" ? app.findRecordsByFilter("accounts","owner = ''","id",0,0) : [];
+  const accounts=new Set(owned.concat(unassigned).map(a=>a.id));
+  let count=0;
+  for (const quote of app.findRecordsByFilter("product_events","kind = 'quote'","id",0,0)) {
+    if (accounts.has(quote.getString("account"))) count+=snapshot(all,quote.id,now).overdue.length;
+  }
+  return count;
+}
+
+
+module.exports = { ledger, projectionOrders, overdueFor };

@@ -36,3 +36,5 @@ omitted. The existing administrator mailbox is independent. Remove my
 connection deletes local credentials and pending consent. Revoke the grant
 in Google Account permissions to invalidate access at Google. Existing
 timeline entries remain. A failed refresh requires reconnecting.
+
+When wholesale orders are enabled, the same opted-in daily digest includes overdue keg totals for assigned accounts; administrators also receive unassigned-account totals. No asset or receipt identifiers are emailed. See ORDER-LEDGER.md.

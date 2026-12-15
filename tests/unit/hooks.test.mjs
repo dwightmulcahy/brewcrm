@@ -583,3 +583,27 @@ test('integration activity provenance and replay identifiers cannot be forged or
     update(event(row,superuser));del(event(row,superuser));
   }
 });
+
+test('overdue keg digest is opt-in, owner-scoped, includes unassigned accounts for admins, and sends once',()=>{
+  const {rt,route}=boot({WHOLESALE_ORDERS:'1',CRM_REMINDERS:'1'});
+  const app=rt.app;
+  app.defineCollection('wholesale_ledger');app.defineCollection('product_events');
+  const owner=authUser(app,{verified:true,role:'manager',email:'owner@example.org'}),other=authUser(app,{verified:true,role:'salesperson',email:'other@example.org'}),admin=authUser(app,{verified:true,role:'administrator',email:'admin@example.org'});
+  const add=(coll,data)=>{const row=new Record(app.findCollectionByNameOrId(coll),data);app.save(row);return row;};
+  let seq=0;
+  for(const user of [owner.id,'']){
+    const acc=add('accounts',{owner:user,name:'Confidential account'});
+    const quote=add('product_events',{kind:'quote',account:acc.id});
+    for(const event of [{kind:'commit',quantity:2,currency:'CRC',unit_minor:5000},{kind:'deliver',quantity:1,asset:'PRIVATE-KEG',due:'2020-01-01',deposit_minor:1000},{kind:'deliver',quantity:1,asset:'RETURNED-KEG',due:'2020-01-01',deposit_minor:1000},{kind:'return',asset:'RETURNED-KEG'}])add('wholesale_ledger',{event_key:'event-'+(++seq),quote:quote.id,actor:owner.id,sequence:seq,payload:JSON.stringify(event)});
+  }
+  const pref={enabled:true,hour:6,zone:'UTC',language:'en'};
+  for(const user of [owner,other,admin])route('POST','/api/crm/reminders').handler(requestEvent({auth:user,body:{...pref,language:user.id===admin.id?'es':'en'}}));
+  const sent=[];rt.ctx.MailerMessage=class{constructor(o){Object.assign(this,o);}};
+  app.settings().smtp.enabled=true;app.newMailClient=()=>({send:msg=>sent.push(msg)});
+  const run=rt.ctx.require(path.join(HOOKS_DIR,'lib/reminders.js')).run,now=Date.parse('2026-12-11T06:00:00Z');
+  rt.env.WHOLESALE_ORDERS='0';run(now);assert.equal(sent.length,0);
+  rt.env.WHOLESALE_ORDERS='1';run(now);run(now);assert.equal(sent.length,2);
+  assert.match(sent.find(m=>m.to[0].address===owner.email()).text,/Overdue kegs: 1/);
+  assert.match(sent.find(m=>m.to[0].address===admin.email()).text,/Barriles vencidos: 1/);
+  assert.doesNotMatch(JSON.stringify(sent),/PRIVATE-KEG|Confidential account|RETURNED-KEG/);
+});

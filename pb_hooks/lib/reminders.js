@@ -42,10 +42,12 @@ function run(now = Date.now()) {
         if (last && now - Date.parse(last.replace(" ", "T")) >= Number(env("DORMANT_DAYS", "45")) * 86400000) totals[2]++;
       }
     }
-    if (!totals.some(Boolean)) continue;
+    const overdueKegs = require(`${__hooks}/lib/order-ledger.js`).overdueFor($app,user,now);
+    if (!totals.some(Boolean) && !overdueKegs) continue;
     const es = pref.language === "es";
     const labels = es ? ["Vencidos", "Hoy", "Cuentas inactivas"] : ["Overdue", "Today", "Dormant accounts"];
-    const text = labels.map((label, i) => label + ": " + totals[i]).join("\n") + "\n" + appUrl() + "/#/followups";
+    const kegLine = overdueKegs ? "\n" + (es ? "Barriles vencidos" : "Overdue kegs") + ": " + overdueKegs + "\n" + appUrl() + "/#/accounts" : "";
+    const text = labels.map((label, i) => label + ": " + totals[i]).join("\n") + "\n" + appUrl() + "/#/followups" + kegLine;
     // Reserve through the unique KV index before SMTP. Never retry an ambiguous send.
     const claim = new Record($app.findCollectionByNameOrId("kv"));
     claim.set("key", key);
