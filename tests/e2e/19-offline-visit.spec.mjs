@@ -4,7 +4,7 @@ test('offline visits queue, reconnect, retry and discard without storing drafts'
   await signInAdmin(page);
   await page.goto('/#/offline-visits');
   await expect(page.getByRole('heading',{name:'Offline visits'})).toBeVisible();
-  await page.getByLabel('Account',{exact:true}).selectOption(account.id);
+  await page.locator('#offlineVisit select[name="account"]').selectOption(account.id);
   await context.setOffline(true);
   await expect(page.locator('#visitSyncStatus')).toContainText('Offline');
   await page.getByLabel('What happened').fill('Offline fixture note');
@@ -24,4 +24,50 @@ test('offline visits queue, reconnect, retry and discard without storing drafts'
   await expect(page.locator('#queuedVisits')).toContainText('Visit retry conflict');
   await page.getByRole('button',{name:'Discard'}).click();
   await expect(page.locator('#visitSyncStatus')).toContainText('0 pending visits');
+});
+
+test('encrypted visit vault rejects tampering and wrong passphrases without replacing stored drafts',async({page,context,api})=>{
+  const {account}=await api.account('Encrypted recovery fixture');
+  const passphrase='fixture-only-long-passphrase';
+  await signInAdmin(page);
+  await page.goto('/#/offline-visits');
+  await expect(page.getByRole('heading',{name:'Offline visits'})).toBeVisible();
+  const unlock=async(value)=>{
+    await page.locator('#visitVault input[name="passphrase"]').fill(value);
+    await page.getByRole('button',{name:'Enable or unlock encrypted drafts'}).click();
+  };
+  await unlock(passphrase);
+  await expect(page.locator('#vaultStatus')).toHaveText('Encrypted storage unlocked');
+  await context.setOffline(true);
+  await page.getByLabel('Account',{exact:true}).selectOption(account.id);
+  await page.locator('#offlineVisit textarea[name="summary"]').fill('Encrypted recovery fixture note');
+  await page.getByRole('button',{name:'Queue visit'}).click();
+  await expect(page.locator('#visitSyncStatus')).toContainText('1 pending visits');
+  const saved=await page.evaluate(()=>{
+    const key=Object.keys(localStorage).find(k=>k.startsWith('brewcrm.offline-vault.'));
+    return {key,raw:localStorage.getItem(key)};
+  });
+  expect(saved.raw).not.toContain('Encrypted recovery fixture note');
+  await page.route('**/api/crm/field/visit',route=>route.abort());
+  await context.setOffline(false);
+  await page.reload();
+  await page.unroute('**/api/crm/field/visit');
+  await expect(page.locator('#vaultStatus')).toHaveText('Encrypted storage locked');
+  await unlock('incorrect-fixture-passphrase');
+  await expect(page.locator('#toast')).toContainText('Could not unlock or save encrypted drafts');
+  expect(await page.evaluate(k=>localStorage.getItem(k),saved.key)).toBe(saved.raw);
+  const damaged=JSON.parse(saved.raw);
+  damaged.payload=(damaged.payload[0]==='0'?'1':'0')+damaged.payload.slice(1);
+  const damagedRaw=JSON.stringify(damaged);
+  await page.evaluate(({key,raw})=>localStorage.setItem(key,raw),{key:saved.key,raw:damagedRaw});
+  await unlock(passphrase);
+  await expect(page.locator('#toast')).toContainText('Could not unlock or save encrypted drafts');
+  await expect(page.locator('#vaultStatus')).toHaveText('Encrypted storage locked');
+  expect(await page.evaluate(k=>localStorage.getItem(k),saved.key)).toBe(damagedRaw);
+  await page.evaluate(({key,raw})=>localStorage.setItem(key,raw),saved);
+  await unlock(passphrase);
+  await expect(page.locator('#vaultStatus')).toHaveText('Encrypted storage unlocked');
+  await expect(page.locator('#visitSyncStatus')).toContainText('0 pending visits');
+  const visits=await api.list('touches','account = "'+account.id+'"');
+  expect(visits.items.filter(v=>v.summary==='Encrypted recovery fixture note')).toHaveLength(1);
 });
