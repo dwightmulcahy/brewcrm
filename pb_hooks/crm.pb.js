@@ -285,6 +285,7 @@ onRecordAfterCreateSuccess((e) => {
 }, "touches");
 
 onRecordCreate((e) => {
+  require(`${__hooks}/lib/deal-estimate.js`).calculate(e.record);
   if (!e.record.getString("stage")) e.record.set("stage", "prospect");
   e.record.set("stage_history", "[]");
   e.record.set("stage_changed_at", new Date().toISOString());
@@ -294,6 +295,8 @@ onRecordCreate((e) => {
 onRecordUpdate((e) => {
   const before = e.record.original().getString("stage");
   const original = e.record.original();
+  if (original.getString("package_estimate") && !e.record.getString("package_estimate")) throw new BadRequestError("Package estimate cannot be cleared; set quantities to zero instead");
+  require(`${__hooks}/lib/deal-estimate.js`).calculate(e.record);
   const history = JSON.parse(original.getString("stage_history") || "[]");
   const entered = original.getString("stage_changed_at");
   const changed = before !== e.record.getString("stage");
