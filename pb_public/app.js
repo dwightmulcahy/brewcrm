@@ -7,6 +7,7 @@ pb.autoCancellation(false);
 const spanish = localStorage.getItem("brewcrm.language") === "es";
 const locale = spanish ? "es-CR" : "en-CR";
 const messages = {
+  "Volume equivalents (approx.)": "Equivalencias de volumen (aprox.)",
   "Back": "Volver",
   "Returned": "Devuelto",
   "In custody": "En custodia",
@@ -1765,7 +1766,10 @@ async function dealDialog(accountId, d, done) {
         ${DEAL_PACKS.map(([key,label])=>`<span>${tr(label)}</span><input type="number" min="0" max="1000000" step="1" id="qty_${key}" aria-label="${tr(label)} · ${tr("Units per month")}" value="${saved[key]?.quantity ?? 0}"><input type="number" min="0" max="10000000" step=".01" id="price_${key}" aria-label="${tr(label)} · ${tr("Unit selling price")}" value="${(saved[key]?.unit_minor ?? 0)/100}">`).join("")}</div>
       </fieldset>
       <div class="grid-2" role="group" aria-label="${tr("Monthly package totals")}" aria-live="polite">
-        <label>${tr("Est. liters per month")}<input name="est_liters_month" type="number" min="0" step="any" value="${d.est_liters_month ?? ""}" ${legacy?"":"readonly"}></label>
+        <div>
+          <label>${tr("Est. liters per month")}<input name="est_liters_month" type="number" min="0" step="any" value="${d.est_liters_month ?? ""}" ${legacy?"":"readonly"}></label>
+          <p class="small muted" id="dealVolumeEquivalents" style="margin:6px 0 0"></p>
+        </div>
         <label>${tr("Value per month")}<input name="value" type="number" min="0" step="any" value="${d.value ?? ""}" ${legacy?"":"readonly"}></label>
       </div>
       <label>${tr("Next step")}<input name="next_step" value="${esc(d.next_step)}"></label>
@@ -1788,22 +1792,28 @@ async function dealDialog(accountId, d, done) {
     quantity:Number($("#qty_"+key,dlg).value),
     unit_minor:Math.round(Number($("#price_"+key,dlg).value)*100),
   }]));
+  const refreshEquivalents=()=>{
+    const liters=Math.max(0,Number(form.elements.est_liters_month.value)||0);
+    $("#dealVolumeEquivalents",dlg).textContent=tr("Volume equivalents (approx.)")+": "+DEAL_PACKS.slice(0,3).map(([,label,volume],i)=> (liters/volume).toFixed(i===2?2:0)+" "+tr(label)).join(" · ");
+  };
   const refreshTotals=()=>{
-    if (packField.disabled) return;
+    if (packField.disabled) { refreshEquivalents(); return; }
     const rows=packageRows();
     const liters=DEAL_PACKS.reduce((sum,[key,,volume])=>sum+rows[key].quantity*volume,0);
     const minor=Object.values(rows).reduce((sum,row)=>sum+row.quantity*row.unit_minor,0);
     form.elements.est_liters_month.value=(Math.round(liters*100)/100).toFixed(2);
     form.elements.value.value=(minor/100).toFixed(2);
+    refreshEquivalents();
   };
   packField.addEventListener("input",refreshTotals);
+  form.elements.est_liters_month.addEventListener("input",refreshEquivalents);
   const toggle=$("#dealUsePackages",dlg);
   if (toggle) toggle.addEventListener("change",()=>{
     packField.disabled=!toggle.checked;
     form.elements.value.readOnly=toggle.checked;
     form.elements.est_liters_month.readOnly=toggle.checked;
     if (toggle.checked) refreshTotals();
-    else { form.elements.value.value=d.value ?? ""; form.elements.est_liters_month.value=d.est_liters_month ?? ""; }
+    else { form.elements.value.value=d.value ?? ""; form.elements.est_liters_month.value=d.est_liters_month ?? ""; refreshEquivalents(); }
   });
   refreshTotals();
   const del = $("#delD");

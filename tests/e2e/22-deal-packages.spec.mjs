@@ -6,15 +6,22 @@ test('deal calculates package quantities and negotiated prices, persists and pro
   const dlg=dialog(page);
   await expect(dlg.getByLabel('Value per month')).toHaveValue('150');
   await expect(dlg.getByLabel('Est. liters per month')).toHaveValue('30');
+  const equivalents=dlg.locator('#dealVolumeEquivalents');
+  await expect(equivalents).toHaveText('Volume equivalents (approx.): 85 12 oz cans · 63 16 oz cans · 1.53 Sixtel (1/6 bbl)');
+  await dlg.getByLabel('Est. liters per month').fill('60');
+  await expect(equivalents).toHaveText('Volume equivalents (approx.): 169 12 oz cans · 127 16 oz cans · 3.07 Sixtel (1/6 bbl)');
   const toggle=dlg.getByLabel('Calculate from package quantities');
   await toggle.check();await expect(dlg.getByLabel('Est. liters per month')).toHaveValue('0.00');
+  await expect(equivalents).toHaveText('Volume equivalents (approx.): 0 12 oz cans · 0 16 oz cans · 0.00 Sixtel (1/6 bbl)');
   await toggle.uncheck();await expect(dlg.getByLabel('Value per month')).toHaveValue('150');
+  await expect(equivalents).toHaveText('Volume equivalents (approx.): 85 12 oz cans · 63 16 oz cans · 1.53 Sixtel (1/6 bbl)');
   await toggle.check();
   for(const [key,qty,price] of [['can12',24,1.5],['can16',12,2],['sixtel',2,120],['half_bbl',1,260]]){
     await dlg.locator('#qty_'+key).fill(String(qty));await dlg.locator('#price_'+key).fill(String(price));
   }
   await expect(dlg.getByLabel('Est. liters per month')).toHaveValue('111.99');
   await expect(dlg.getByLabel('Value per month')).toHaveValue('560.00');
+  await expect(equivalents).toHaveText('Volume equivalents (approx.): 316 12 oz cans · 237 16 oz cans · 5.73 Sixtel (1/6 bbl)');
   await dlg.getByRole('button',{name:'Save deal'}).click();await expect(toast(page)).toHaveText('Deal saved');
   const saved=await api.call('GET','/api/collections/deals/records/'+deal.id);
   expect(saved.est_liters_month).toBe(111.99);expect(saved.value).toBe(560);
@@ -25,6 +32,7 @@ test('deal calculates package quantities and negotiated prices, persists and pro
   await page.locator('[data-edit-deal="'+deal.id+'"]').click();
   await expect(dlg.locator('#qty_can12')).toHaveValue('24');
   await expect(dlg.locator('#price_sixtel')).toHaveValue('120');
+  await expect(equivalents).toHaveText('Volume equivalents (approx.): 316 12 oz cans · 237 16 oz cans · 5.73 Sixtel (1/6 bbl)');
   expect(await dlg.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBeTruthy();
   await dlg.locator('#qty_half_bbl').fill('0');
   await expect(dlg.getByLabel('Value per month')).toHaveValue('300.00');
@@ -36,6 +44,7 @@ test('deal calculates package quantities and negotiated prices, persists and pro
   await dlg.locator('#price_can16').fill('2.50');
   await expect(dlg.getByLabel('Est. liters per month')).toHaveValue('47.32');
   await expect(dlg.getByLabel('Value per month')).toHaveValue('250.00');
+  await expect(equivalents).toHaveText('Volume equivalents (approx.): 133 12 oz cans · 100 16 oz cans · 2.42 Sixtel (1/6 bbl)');
   await dlg.getByRole('button',{name:'Save deal'}).click();await expect(toast(page)).toHaveText('Deal saved');
   const invalid=await request.patch('/api/collections/deals/records/'+deal.id,{headers:{Authorization:await api.token()},data:{package_estimate:'{}'}});
   expect(invalid.status()).toBe(400);
