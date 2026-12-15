@@ -7,6 +7,17 @@ pb.autoCancellation(false);
 const spanish = localStorage.getItem("brewcrm.language") === "es";
 const locale = spanish ? "es-CR" : "en-CR";
 const messages = {
+  "Encrypted drafts on this device": "Borradores cifrados en este dispositivo",
+  "Use only on a private device. Choose a separate passphrase of at least 12 characters.": "Úsalo solo en un dispositivo privado. Elige una frase de al menos 12 caracteres.",
+  "Offline passphrase": "Frase de acceso sin conexión",
+  "Enable or unlock encrypted drafts": "Activar o desbloquear borradores cifrados",
+  "Remove encrypted drafts": "Eliminar borradores cifrados",
+  "Encrypted storage unlocked": "Almacenamiento cifrado desbloqueado",
+  "Encrypted storage locked": "Almacenamiento cifrado bloqueado",
+  "Memory only": "Solo memoria",
+  "Could not unlock or save encrypted drafts. Check the passphrase and use one tab.": "No se pudieron desbloquear o guardar los borradores. Verifica la frase y usa una sola pestaña.",
+  "Remove the encrypted draft copy? Unsynced saved drafts may be lost.": "¿Eliminar la copia cifrada? Se pueden perder borradores sin sincronizar.",
+  "Too many pending visits": "Demasiadas visitas pendientes",
   "Search near my location": "Buscar cerca de mi ubicación",
   "Uses approximate device location for this search only. Google receives the approximate coordinates.": "Usa la ubicación aproximada del dispositivo solo para esta búsqueda. Google recibe las coordenadas aproximadas.",
   "Location unavailable. Enter an area instead.": "Ubicación no disponible. Escribe una zona.",
@@ -884,7 +895,44 @@ route("field", async () => {
 });
 
 const visitQueue = [];
-let syncingVisits = false;
+let syncingVisits = false, visitVault = null;
+const vaultKey = user => "brewcrm.offline-vault." + user;
+const vaultHex = bytes => Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+const vaultBytes = hex => Uint8Array.from(hex.match(/../g) || [],v=>parseInt(v,16));
+const vaultError = () => tr("Could not unlock or save encrypted drafts. Check the passphrase and use one tab.");
+async function vaultDerive(passphrase,salt) {
+  const material = await crypto.subtle.importKey("raw",new TextEncoder().encode(passphrase),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:600000},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function vaultSave(user,rows) {
+  const v = visitVault;
+  if (!v || v.user !== user) return;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const payload = await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(user)},v.key,new TextEncoder().encode(JSON.stringify(rows.filter(row=>row.user===user))));
+  const record = JSON.stringify({version:1,salt:vaultHex(v.salt),iv:vaultHex(iv),payload:vaultHex(payload)});
+  if (visitVault !== v || pb.authStore.record?.id !== user || localStorage.getItem(vaultKey(user)) !== v.raw) throw Error(vaultError());
+  localStorage.setItem(vaultKey(user),record);
+  v.raw = record;
+}
+async function vaultUnlock(user,passphrase) {
+  const raw = localStorage.getItem(vaultKey(user));
+  const stored = raw ? JSON.parse(raw) : null;
+  if (stored && (stored.version !== 1 || !/^[a-f0-9]{32}$/.test(stored.salt) || !/^[a-f0-9]{24}$/.test(stored.iv) || !/^[a-f0-9]+$/.test(stored.payload) || stored.payload.length > 3000000)) throw Error(vaultError());
+  const salt = stored ? vaultBytes(stored.salt) : crypto.getRandomValues(new Uint8Array(16));
+  const key = await vaultDerive(passphrase,salt);
+  const rows = stored ? JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:vaultBytes(stored.iv),additionalData:new TextEncoder().encode(user)},key,vaultBytes(stored.payload)))) : [];
+  if (!Array.isArray(rows) || rows.some(v=>v.user!==user || !v.body?.key)) throw Error(vaultError());
+  const merged = visitQueue.concat(rows.filter(v=>!visitQueue.some(q=>q.user===user && q.body.key===v.body.key)));
+  if (merged.filter(v=>v.user===user).length>50 || pb.authStore.record?.id !== user) throw Error(vaultError());
+  const prior = visitVault;
+  visitVault = {user,key,salt,raw};
+  try { await vaultSave(user,merged); } catch(e) { visitVault=prior; throw e; }
+  visitQueue.splice(0,visitQueue.length,...merged);
+}
+pb.authStore.onChange((_,record)=>{
+  if (visitVault && visitVault.user !== record?.id) visitVault=null;
+  for(let i=visitQueue.length-1;i>=0;i--) if(visitQueue[i].user !== record?.id) visitQueue.splice(i,1);
+});
 route("offline-visits", async () => {
   const user = pb.authStore.record;
   const accounts = await pb.collection("accounts").getFullList({sort:"name",fields:"id,name,owner"});
@@ -896,12 +944,23 @@ route("offline-visits", async () => {
       <label>${tr("What happened")}<textarea name="summary" maxlength="2000" required></textarea></label>
       <button class="btn btn-primary" type="submit">${tr("Queue visit")}</button>
     </form><p id="visitSyncStatus" role="status" aria-live="polite"></p>
-    <button class="btn" id="retryVisits">${tr("Retry sync")}</button><ul id="queuedVisits"></ul></section>`;
+    <button class="btn" id="retryVisits">${tr("Retry sync")}</button><ul id="queuedVisits"></ul></section>
+    <section class="panel"><h2>${tr("Encrypted drafts on this device")}</h2><p>${tr("Use only on a private device. Choose a separate passphrase of at least 12 characters.")}</p>
+    <form id="visitVault" class="form"><label>${tr("Offline passphrase")}<input name="passphrase" type="password" minlength="12" required autocomplete="new-password"></label>
+    <button class="btn" type="submit">${tr("Enable or unlock encrypted drafts")}</button></form>
+    <p id="vaultStatus" role="status"></p><button class="btn" id="removeVault">${tr("Remove encrypted drafts")}</button></section>`;
   const status = () => {
     const mine = visitQueue.filter(v=>v.user===user.id);
+    $("#vaultStatus").textContent = tr(visitVault?.user===user.id ? "Encrypted storage unlocked" : localStorage.getItem(vaultKey(user.id)) ? "Encrypted storage locked" : "Memory only");
     $("#visitSyncStatus").textContent = (navigator.onLine ? tr("Online") : tr("Offline")) + " · " + mine.length + " " + tr("pending visits");
     $("#queuedVisits").innerHTML = mine.map(v=>`<li>${esc(allowed.find(a=>a.id===v.body.account)?.name || v.body.account)} · ${esc(v.error || tr("Pending"))} <button class="btn" data-discard="${esc(v.body.key)}">${tr("Discard")}</button></li>`).join("");
-    for (const btn of $$("[data-discard]")) btn.onclick = () => { if (!syncingVisits) { visitQueue.splice(visitQueue.findIndex(v=>v.user===user.id && v.body.key===btn.dataset.discard),1); status(); } };
+    for (const btn of $$("[data-discard]")) btn.onclick = async () => {
+      if (syncingVisits) return;
+      syncingVisits=true;
+      const row=visitQueue.find(v=>v.user===user.id && v.body.key===btn.dataset.discard);
+      try { await vaultSave(user.id,visitQueue.filter(v=>v!==row)); visitQueue.splice(visitQueue.indexOf(row),1); } catch (_) { toast(vaultError(),true); }
+      finally { syncingVisits=false; status(); }
+    };
   };
   const flush = async () => {
     if (syncingVisits || !navigator.onLine || pb.authStore.record?.id !== user.id) return;
@@ -911,7 +970,8 @@ route("offline-visits", async () => {
         if (pb.authStore.record?.id !== user.id) break;
         try {
           await api("/field/visit",{method:"POST",body:v.body});
-          visitQueue.splice(visitQueue.indexOf(v),1);
+          await vaultSave(user.id,visitQueue.filter(row=>row!==v));
+          if (visitQueue.includes(v)) visitQueue.splice(visitQueue.indexOf(v),1);
         } catch(e) { v.error = errMsg(e); }
       }
     } finally { syncingVisits = false; if ($("#visitSyncStatus")) status(); }
@@ -919,8 +979,30 @@ route("offline-visits", async () => {
   $("#offlineVisit").onsubmit = async e => {
     e.preventDefault();
     const form = e.currentTarget, body = formData(form);
-    visitQueue.push({user:user.id,body:{...body,key:crypto.randomUUID(),occurred_at:new Date().toISOString()}});
-    form.reset(); status(); await flush();
+    if (syncingVisits) return;
+    if (visitQueue.filter(v=>v.user===user.id).length>=50) return toast(tr("Too many pending visits"),true);
+    syncingVisits=true;
+    const row={user:user.id,body:{...body,key:crypto.randomUUID(),occurred_at:new Date().toISOString()}};
+    try {
+      await vaultSave(user.id,visitQueue.concat([row]));
+      visitQueue.push(row); form.reset();
+    } catch (_) { toast(vaultError(),true); }
+    finally { syncingVisits=false; status(); }
+    await flush();
+  };
+  $("#visitVault").onsubmit = async e => {
+    e.preventDefault();
+    if (syncingVisits) return;
+    syncingVisits=true;
+    const form=e.currentTarget;
+    try { await vaultUnlock(user.id,form.elements.passphrase.value); form.reset(); }
+    catch (_) { toast(vaultError(),true); }
+    finally { syncingVisits=false; status(); }
+    await flush();
+  };
+  $("#removeVault").onclick = () => {
+    if (syncingVisits || !confirm(tr("Remove the encrypted draft copy? Unsynced saved drafts may be lost."))) return;
+    localStorage.removeItem(vaultKey(user.id)); visitVault=null; status();
   };
   $("#retryVisits").onclick = flush;
   window.ononline = () => { if ($("#visitSyncStatus")) { status(); flush(); } };
@@ -1809,7 +1891,7 @@ route("settings", async (_, qs) => {
     if (result.url) location.assign(result.url);
     else await render();
   });
-  $("#logout").addEventListener("click", () => { visitQueue.length = 0; pb.authStore.clear(); location.hash = ""; render(); });
+  $("#logout").addEventListener("click", () => { visitQueue.length = 0; visitVault=null; pb.authStore.clear(); location.hash = ""; render(); });
   const conn = $("#gConn");
   if (conn) conn.addEventListener("click", async () => { const r = await busy(conn, () => api("/google/auth-url")); location.href = r.url; });
   const gs = $("#gSync");
