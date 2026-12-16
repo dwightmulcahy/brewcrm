@@ -26,3 +26,23 @@ test('field map filters areas and plans an explicit visit route on mobile', asyn
   await expect(page.getByLabel('Field Unmapped (Account)')).toBeDisabled();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
 });
+
+test('keyboard dialog names, Escape focus and revoking pending location consent',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.addInitScript(()=>Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(ok){window.resolveLocation=ok;}}}));
+  await signInAdmin(page);
+  await page.goto('/#/accounts');
+  const opener=page.locator('#newAcc');
+  await opener.press('Enter');
+  const dialog=page.getByRole('dialog',{name:'New account'});
+  await expect(dialog.getByLabel('Name',{exact:true})).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+  await page.goto('/#/leads');
+  await expect(page.locator('#lsLocate')).toHaveAccessibleDescription(/Google Places/);
+  await page.locator('#lsLocate').press('Enter');
+  await page.locator('#lsClearLocation').press('Enter');
+  await page.evaluate(()=>window.resolveLocation({coords:{latitude:10,longitude:-85}}));
+  await expect(page.locator('#lsLocationStatus')).toHaveText('');
+  await expect(page.locator('#lsClearLocation')).toBeHidden();
+});

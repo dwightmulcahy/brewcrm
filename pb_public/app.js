@@ -566,8 +566,13 @@ function openDialog(html, onSubmit) {
       try { await busy(btn, () => onSubmit(formData(form), form)); dlg.close(); } catch (_) {}
     });
   }
+  const heading = $("h1,h2,h3",dlg);
+  if (heading) {
+    heading.id ||= "dialog-title";
+    dlg.setAttribute("aria-labelledby",heading.id);
+  } else dlg.removeAttribute("aria-labelledby");
   dlg.showModal();
-  const first = $("input, select, textarea", dlg);
+  const first = $("input:not([type=hidden]):enabled, select:enabled, textarea:enabled", dlg);
   if (first) first.focus();
   return dlg;
 }
@@ -1895,7 +1900,8 @@ route("leads", async (_, qs) => {
           <label>${tr("What")}<input id="lsWhat" placeholder="bar, restaurante, licorera…" required></label>
           <label>${tr("Where")}<input id="lsWhere" placeholder="Escazú, Heredia, Tamarindo…"></label>
         </div>
-        <div class="row"><button class="btn" type="button" id="lsLocate">${tr("Search near my location")}</button><button class="btn" type="button" id="lsClearLocation" hidden>${tr("Clear location")}</button></div>
+        <p id="biasNotice">${spanish?"La próxima búsqueda y sus páginas enviarán tu ubicación aproximada a Google Places.":"The next search and its pages will share your approximate location with Google Places."}</p>
+        <div class="row"><button aria-describedby="biasNotice" class="btn" type="button" id="lsLocate">${tr("Search near my location")}</button><button class="btn" type="button" id="lsClearLocation" hidden>${tr("Clear location")}</button></div>
         <p class="small muted">${tr("Uses approximate device location for this search only. Google receives the approximate coordinates.")}</p><p id="lsLocationStatus" role="status"></p>
         <div class="chips">${LEAD_PRESETS.map((t) => `<button type="button" class="chip" data-preset="${esc(t)}">${esc(t)}</button>`).join("")}</div>
         <div class="row">
@@ -1913,14 +1919,19 @@ route("leads", async (_, qs) => {
     <div class="list" id="llist"></div>`;
 
   let nextToken = "", lastQuery = "", bias = null, lastBias = null;
-  const clearLocation = () => { bias = null; lastBias = null; nextToken = ""; $("#lsMore").hidden = true; $("#lsClearLocation").hidden = true; $("#lsLocationStatus").textContent = ""; };
+  let consent = 0;
+  const control = $("#lsLocate");
+  const current = attempt => attempt === consent && control === $("#lsLocate");
+  const clearLocation = () => { consent++; bias = null; lastBias = null; nextToken = ""; $("#lsMore").hidden = true; $("#lsClearLocation").hidden = true; $("#lsLocationStatus").textContent = ""; };
   $("#lsClearLocation").onclick = clearLocation;
   $("#lsLocate").onclick = () => {
     clearLocation();
-    const unavailable = () => { if ($("#lsLocationStatus")) $("#lsLocationStatus").textContent = tr("Location unavailable. Enter an area instead."); };
+    const attempt = consent;
+    $("#lsClearLocation").hidden = false;
+    const unavailable = () => { if (current(attempt)) $("#lsLocationStatus").textContent = tr("Location unavailable. Enter an area instead."); };
     if (!navigator.geolocation) return unavailable();
     navigator.geolocation.getCurrentPosition(pos => {
-      if (!$("#lsLocationStatus")) return;
+      if (!current(attempt)) return;
       bias = {lat: Math.round(pos.coords.latitude * 100) / 100, lng: Math.round(pos.coords.longitude * 100) / 100};
       $("#lsLocationStatus").textContent = tr("Location ready for this search.");
       $("#lsClearLocation").hidden = false;
@@ -1959,8 +1970,10 @@ route("leads", async (_, qs) => {
     const where = $("#lsWhere").value.trim();
     const query = pageToken ? lastQuery : [what, where].filter(Boolean).join(" en ");
     const btn = pageToken ? $("#lsMore") : $("#lsForm button[type=submit]");
+    const attempt = ++consent;
     const locationBias = pageToken ? lastBias : bias;
     const res = await busy(btn, () => api("/leads/search", { method: "POST", body: { query, pageToken: pageToken || "", ...(locationBias ? { locationBias } : {}) } }));
+    if (!current(attempt)) return;
     lastBias = locationBias; bias = null;
     lastQuery = query; nextToken = res.nextPageToken;
     $("#lsLocationStatus").textContent = ""; $("#lsClearLocation").hidden = !lastBias;
