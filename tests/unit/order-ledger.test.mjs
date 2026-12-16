@@ -55,6 +55,16 @@ test('wholesale order ledger enforces state, custody, money, idempotency and aut
   send('commit',{quote:other,quantity:3});
   assert.throws(()=>send('deliver',{...first,quote:other,key:'another-delivery-key',receipt:'sale-2'}),/already in custody/);
   assert.throws(()=>send('refund',{receipt:'refund-1',amount_minor:5001}),/Invalid refund/);
+  assert.throws(()=>send('refund',{receipt:'refund-1',amount_minor:1}),/Invalid refund/);
+  const pay={receipt:'txn1',amount_minor:2000,key:'payment-fixture-01'};
+  assert.equal(send('payment',pay).due_minor,3000);
+  assert.equal(send('payment',pay).status,'duplicate');
+  assert.throws(()=>send('payment',{receipt:'txn1',amount_minor:1}),/Unique settlement/);
+  assert.throws(()=>send('payment',{receipt:'txn2',amount_minor:3001}),/Payment exceeds/);
+  const keg={receipt:'dep1',asset:'KEG-1',amount_minor:900};
+  assert.equal(send('collect',keg).held_minor,900);
+  assert.throws(()=>send('collect',{...keg,receipt:'dep2'}),/Invalid keg/);
+  assert.throws(()=>send('release',{...keg,receipt:'dep2'}),/Invalid keg/);
   assert.equal(send('refund',{receipt:'refund-1',amount_minor:1000}).refunded_minor,1000);
   assert.throws(()=>send('refund',{receipt:'refund-1',amount_minor:100}),/Invalid refund/);
   assert.throws(()=>send('return',{asset:'KEG-2'}),/not in order custody/);
@@ -62,7 +72,10 @@ test('wholesale order ledger enforces state, custody, money, idempotency and aut
   assert.throws(()=>send('return',{asset:'KEG-1'}),/not in order custody/);
   assert.equal(send('deliver',{...first,quote:other,key:'reuse-delivery-key',receipt:'sale-2'}).delivered,1);
   assert.equal(send('cancel',{quantity:2}).remaining,0);
-  assert.equal(send('status').history.length,5);
+  assert.equal(send('status').held_minor,900);
+  assert.equal(send('release',{...keg,receipt:'dep2'}).held_minor,0);
+  assert.throws(()=>send('release',{...keg,receipt:'dep3'}),/Invalid keg/);
+  assert.equal(send('status').history.length,8);
   send('commit',{quote:can,quantity:2});
   assert.throws(()=>send('deliver',{quote:can,quantity:2,receipt:'can-sale',asset:'KEG-2'}),/Only keg/);
   assert.equal(send('deliver',{quote:can,quantity:2,receipt:'can-sale'}).currency,'USD');

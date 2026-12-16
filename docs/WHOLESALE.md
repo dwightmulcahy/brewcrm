@@ -30,3 +30,7 @@ Stale-pos means the last receipt watermark is absent or over 24 hours old.
 Check POS sync before relying on those quantities. No automatic scheduling.
 
 When WHOLESALE_ORDERS=1, ledger-managed quotes override legacy manual projection states. Only remaining committed units are projected, and completed/cancelled balances are omitted. A receipt that no longer matches after POS synchronization blocks projection instead of silently misrepresenting demand. No receipt creation, stock mutation, or duplicate inventory movement occurs. Manage ledger-backed demand through the order ledger, not legacy quote status controls.
+
+## Settlement
+Managers record actual receipts of funds after delivery. Use a distinct transaction reference per allocation and the quote currency. Payment applies to delivered goods. A POS refund cannot exceed recorded payments less prior refunds. Reconcile older deliveries against bank or cash records and enter historical payments before new refunds. Delivery never assumes payment.
+Collect deposit against an outstanding keg. Deposit balance is the contractual amount on kegs out, while Held shows actual cash still owed back. Returning a keg does not move money. Record Refund deposit separately after return, oldest outstanding return for that ID first. No funds are transferred by CRM. Retry uncertain responses with the same key.
