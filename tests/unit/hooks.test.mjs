@@ -625,3 +625,18 @@ test('deal package estimates validate four formats and calculate authoritative l
   for(const row of [null,{quantity:-1,unit_minor:1},{quantity:1.5,unit_minor:1},{quantity:1000001,unit_minor:1},{quantity:1,unit_minor:-1},{quantity:1,unit_minor:1000000001},{quantity:1,unit_minor:1.1}])assert.throws(()=>bad(JSON.stringify({...rows,can12:row})),/Invalid package quantity or price/);
   const legacy=new Record(col,{value:50,est_liters_month:25});create(requestEvent({record:legacy}));assert.equal(legacy.getFloat('value'),50);assert.equal(legacy.getFloat('est_liters_month'),25);
 });
+
+test('account deletion cannot orphan a ledger after wholesale is disabled',()=>{
+  const {rt,recordHook}=boot(),app=rt.app;
+  for(const name of ['product_events','wholesale_ledger']) app.defineCollection(name);
+  const quote=new Record(app.findCollectionByNameOrId('product_events'),{account:'account1',kind:'quote'});
+  app.save(quote);
+  const remove=recordHook('onRecordDelete','accounts')[0];
+  let calls=0;
+  const attempt=id=>remove({app,record:{id},next:()=>calls++});
+  attempt('account1');
+  app.save(new Record(app.findCollectionByNameOrId('wholesale_ledger'),{quote:quote.id}));
+  assert.throws(()=>attempt('account1'),ForbiddenError);
+  attempt('account2');
+  assert.equal(calls,2);
+});

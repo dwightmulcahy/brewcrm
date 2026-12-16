@@ -7,6 +7,10 @@ test('wholesale ledger cannot be written through REST',async({api,request})=>{
   const token=await api.token();
   const response=await request.post('/api/collections/wholesale_ledger/records',{headers:{Authorization:token},data:{event_key:'forged',quote:q.id,payload:'{}',actor:'forged',sequence:1}});
   expect(response.ok()).toBeFalsy();
+  await api.call('POST','/api/crm/v1/orders',{quote:q.id,kind:'commit',key:'history-protection-01',quantity:2});
+  const deletion=await request.delete('/api/collections/accounts/records/'+account.id,{headers:{Authorization:token}});
+  expect(deletion.status()).toBe(403);
+  expect((await api.call('POST','/api/crm/v1/orders',{quote:q.id,kind:'status'})).committed).toBe(2);
 });
 
 test('manager wholesale UI records commitment, verified delivery, refund, return and cancellation',async({page,api})=>{

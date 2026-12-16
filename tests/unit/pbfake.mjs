@@ -322,7 +322,7 @@ export function createRuntime({ env = {}, routes = [], stdoutIsFile = false, fil
     onBootstrap: (fn) => registry.bootstrap.push(fn),
     cronAdd: (name, spec, fn) => registry.cron.push({ name, spec, fn }),
   };
-  for (const hook of ['onRecordCreate', 'onRecordUpdate', 'onRecordCreateRequest', 'onRecordUpdateRequest',
+  for (const hook of ['onRecordDelete', 'onRecordCreate', 'onRecordUpdate', 'onRecordCreateRequest', 'onRecordUpdateRequest',
     'onRecordAfterCreateSuccess', 'onRecordConfirmPasswordResetRequest', 'onRecordDeleteRequest']) {
     g[hook] = (fn, ...cols) => registry.record.push({ hook, fn, cols });
   }
