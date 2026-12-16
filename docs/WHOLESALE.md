@@ -34,3 +34,12 @@ When WHOLESALE_ORDERS=1, ledger-managed quotes override legacy manual projection
 ## Settlement
 Managers record actual receipts of funds after delivery. Use a distinct transaction reference per allocation and the quote currency. Payment applies to delivered goods. A POS refund cannot exceed recorded payments less prior refunds. Reconcile older deliveries against bank or cash records and enter historical payments before new refunds. Delivery never assumes payment.
 Collect deposit against an outstanding keg. Deposit balance is the contractual amount on kegs out, while Held shows actual cash still owed back. Returning a keg does not move money. Record Refund deposit separately after return, oldest outstanding return for that ID first. No funds are transferred by CRM. Retry uncertain responses with the same key.
+
+## Real service acceptance
+Use a disposable test environment with BrewForecast checked out separately (verified at 8bfa2a81ca71fcf7785b848c377de968a2329c76). Install its Python requirements and BrewCRM's locked test dependencies and Playwright browser. From BrewCRM run
+
+```sh
+PB_BIN=$(scripts/fetch-pocketbase.sh) PYTHONPATH=../BrewForecast python tests/integration/forecast_service.py
+```
+
+The harness uses two loopback servers, fixture credentials and temporary databases. It verifies the stale-POS warning, three then two then zero committed sixtels, simultaneous delivery retries, and unchanged counted stock. Run separately from the mock-based suite.
