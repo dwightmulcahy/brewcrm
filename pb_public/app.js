@@ -966,9 +966,11 @@ async function vaultSave(user,rows) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const payload = await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(user)},v.key,new TextEncoder().encode(JSON.stringify(rows.filter(row=>row.user===user))));
   const record = JSON.stringify({version:1,salt:vaultHex(v.salt),iv:vaultHex(iv),payload:vaultHex(payload)});
-  if (visitVault !== v || pb.authStore.record?.id !== user || localStorage.getItem(vaultKey(user)) !== v.raw) throw Error(vaultError());
-  localStorage.setItem(vaultKey(user),record);
-  v.raw = record;
+  await navigator.locks.request(vaultKey(user), () => {
+    if (visitVault !== v || pb.authStore.record?.id !== user || localStorage.getItem(vaultKey(user)) !== v.raw) throw Error(vaultError());
+    localStorage.setItem(vaultKey(user),record);
+    v.raw = record;
+  });
 }
 async function vaultUnlock(user,passphrase) {
   const raw = localStorage.getItem(vaultKey(user));
@@ -982,16 +984,24 @@ async function vaultUnlock(user,passphrase) {
   if (merged.filter(v=>v.user===user).length>50 || pb.authStore.record?.id !== user) throw Error(vaultError());
   const prior = visitVault;
   visitVault = {user,key,salt,raw};
-  try { await vaultSave(user,merged); } catch(e) { visitVault=prior; throw e; }
+  try { await vaultSave(user,merged); } catch(e) { if (visitVault?.key===key) visitVault=prior; throw e; }
   visitQueue.splice(0,visitQueue.length,...merged);
 }
+let visitOwner = pb.authStore.record?.id;
 pb.authStore.onChange((_,record)=>{
+  if (visitOwner && visitOwner !== record?.id && $("#offlineVisit")) {
+    app.replaceChildren();
+    window.ononline=window.onoffline=null;
+    queueMicrotask(render);
+  }
+  visitOwner=record?.id;
   if (visitVault && visitVault.user !== record?.id) visitVault=null;
   for(let i=visitQueue.length-1;i>=0;i--) if(visitQueue[i].user !== record?.id) visitQueue.splice(i,1);
 });
 route("offline-visits", async () => {
   const user = pb.authStore.record;
   const accounts = await pb.collection("accounts").getFullList({sort:"name",fields:"id,name,owner"});
+  if (pb.authStore.record?.id !== user.id) return;
   const allowed = accounts.filter(a => ["administrator","manager"].includes(user.role) || a.owner === user.id);
   app.innerHTML = `<h1>${tr("Offline visits")}</h1><section class="panel">
     <p>${tr("Keep this page open. Drafts stay in memory only and are lost if you close or reload the app.")}</p>
@@ -1006,6 +1016,7 @@ route("offline-visits", async () => {
     <button class="btn" type="submit">${tr("Enable or unlock encrypted drafts")}</button></form>
     <p id="vaultStatus" role="status"></p><button class="btn" id="removeVault">${tr("Remove encrypted drafts")}</button></section>`;
   const status = () => {
+    if (!$("#visitSyncStatus") || pb.authStore.record?.id !== user.id) return;
     const mine = visitQueue.filter(v=>v.user===user.id);
     $("#vaultStatus").textContent = tr(visitVault?.user===user.id ? "Encrypted storage unlocked" : localStorage.getItem(vaultKey(user.id)) ? "Encrypted storage locked" : "Memory only");
     $("#visitSyncStatus").textContent = (navigator.onLine ? tr("Online") : tr("Offline")) + " · " + mine.length + " " + tr("pending visits");
@@ -1056,9 +1067,18 @@ route("offline-visits", async () => {
     finally { syncingVisits=false; status(); }
     await flush();
   };
-  $("#removeVault").onclick = () => {
+  $("#removeVault").onclick = async () => {
     if (syncingVisits || !confirm(tr("Remove the encrypted draft copy? Unsynced saved drafts may be lost."))) return;
-    localStorage.removeItem(vaultKey(user.id)); visitVault=null; status();
+    syncingVisits=true;
+    try {
+      await navigator.locks.request(vaultKey(user.id), () => {
+        if (pb.authStore.record?.id !== user.id || visitVault?.user !== user.id ||
+            localStorage.getItem(vaultKey(user.id)) !== visitVault.raw) throw Error(vaultError());
+        localStorage.removeItem(vaultKey(user.id));
+        visitVault=null;
+      });
+    } catch (_) { toast(vaultError(),true); }
+    finally { syncingVisits=false; status(); }
   };
   $("#retryVisits").onclick = flush;
   window.ononline = () => { if ($("#visitSyncStatus")) { status(); flush(); } };
