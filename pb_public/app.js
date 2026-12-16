@@ -1014,14 +1014,17 @@ route("offline-visits", async () => {
       <label>${tr("Account")}<select name="account" aria-label="${tr("Account")}" required>${options(allowed.map(a=>[a.id,a.name]))}</select></label>
       <label>${tr("What happened")}<textarea name="summary" maxlength="2000" required></textarea></label>
       <button class="btn btn-primary" type="submit">${tr("Queue visit")}</button>
-    </form><p id="visitSyncStatus" role="status" aria-live="polite"></p>
+    </form><p>Private offline code / Código privado <output id="visitCode"></output></p><p id="visitSyncStatus" role="status" aria-live="polite"></p>
     <button class="btn" id="retryVisits">${tr("Retry sync")}</button><ul id="queuedVisits"></ul></section>
     <section class="panel"><h2>${tr("Encrypted drafts on this device")}</h2><p>${tr("Use only on a private device. Choose a separate passphrase of at least 12 characters.")}</p>
     <form id="visitVault" class="form"><label>${tr("Offline passphrase")}<input name="passphrase" type="password" minlength="12" required autocomplete="new-password"></label>
     <button class="btn" type="submit">${tr("Enable or unlock encrypted drafts")}</button></form>
     <p id="vaultStatus" role="status"></p><button class="btn" id="removeVault">${tr("Remove encrypted drafts")}</button></section>`;
+  const picker=$("#offlineVisit select");
+  picker.onchange=()=>{ $("#visitCode").textContent=picker.value ? user.id+"."+picker.value : ""; };
   const status = () => {
     if (!$("#visitSyncStatus") || pb.authStore.record?.id !== user.id) return;
+    picker.onchange();
     const mine = visitQueue.filter(v=>v.user===user.id);
     $("#vaultStatus").textContent = tr(visitVault?.user===user.id ? "Encrypted storage unlocked" : localStorage.getItem(vaultKey(user.id)) ? "Encrypted storage locked" : "Memory only");
     $("#visitSyncStatus").textContent = (navigator.onLine ? tr("Online") : tr("Offline")) + " · " + mine.length + " " + tr("pending visits");
