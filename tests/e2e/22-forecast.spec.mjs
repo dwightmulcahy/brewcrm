@@ -1,0 +1,25 @@
+import {test,expect} from './fixtures.mjs';
+
+test('real BrewForecast reports physical stock separately from remaining orders',async({api})=>{
+  test.skip(!process.env.E2E_FORECAST_URL,'Run through tests/integration/forecast_service.py with BrewForecast on PYTHONPATH');
+  const {account}=await api.account('Private contract fixture');
+  const post=(path,data)=>api.call('POST','/api/crm/'+path,data);
+  const product=await post('products',{name:'Test IPA',pack:'sixtel',active:true,origin_kind:'brewed',variant_key:'fixture-keg',crc:50000,usd:110});
+  const quote=await post('product-events',{account:account.id,product:product.id,kind:'quote',quantity:3,currency:'CRC'});
+  const order=event=>post('v1/orders',{quote:quote.id,...event});
+  async function verify(remaining){
+    const {status,data}=await post('v1/wholesale',{});
+    expect(status).toBe('stale-pos');
+    expect(data.stocks.find(s=>s.physical_pool && s.stock_type==='draft').volume_ml).toBe(78240);
+    expect(data.demand.map(d=>[d.event_id,d.committed_ml])).toEqual(remaining?[[quote.id,remaining*19560]]:[]);
+  }
+  await order({kind:'commit',quantity:3,key:'contract-commit-001'});
+  await verify(3);
+  await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',external_id:'loyverse:fixture-1',occurred_at:new Date().toISOString(),amount:50000,pos_lines:JSON.stringify([{variant:'fixture-keg',quantity:1,currency:'CRC',unit:50000}])},'super');
+  const delivery={kind:'deliver',key:'contract-delivery-01',receipt:'fixture-1',asset:'K-1',due:'2027-01-02',quantity:1};
+  const results=await Promise.all([order(delivery),order(delivery)]);
+  expect(results.map(r=>r.status).sort()).toEqual(['duplicate','ok']);
+  await verify(2);
+  await order({kind:'cancel',key:'contract-cancel-001',quantity:2});
+  await verify(0);
+});
