@@ -160,6 +160,7 @@ export function createApp() {
     const desc = sort.startsWith('-');
     const key = sort.replace(/^[-+]/, '');
     return [...list].sort((x, y) => {
+      if (typeof x[key] === "number" && typeof y[key] === "number") return desc ? y[key]-x[key] : x[key]-y[key];
       const a = String(x[key] ?? ''), b = String(y[key] ?? '');
       return desc ? b.localeCompare(a) : a.localeCompare(b);
     });

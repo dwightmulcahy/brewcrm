@@ -10,7 +10,7 @@ function entries(app) {
 }
 
 function snapshot(events, quote, now) {
-  const state = { committed:0, delivered:0, cancelled:0, refunded_minor:0, deposit_minor:0, currency:"", unit_minor:0, assets:[], overdue:[] };
+  const state = { paid_minor:0, held_minor:0, committed:0, delivered:0, cancelled:0, refunded_minor:0, deposit_minor:0, currency:"", unit_minor:0, assets:[], overdue:[] };
   for (const event of events.filter(e => e.quote === quote)) {
     if (event.kind === "commit") {
       state.committed = event.quantity;
@@ -18,16 +18,23 @@ function snapshot(events, quote, now) {
       state.unit_minor = event.unit_minor;
     } else if (event.kind === "deliver") {
       state.delivered += event.quantity;
-      if (event.asset) state.assets.push({ id:event.asset, due:event.due, deposit_minor:event.deposit_minor, returned:false });
+      if (event.asset) state.assets.push({ delivery:event.key, id:event.asset, due:event.due, deposit_minor:event.deposit_minor, held_minor:0, returned:false });
       state.deposit_minor += event.deposit_minor;
     } else if (event.kind === "cancel") state.cancelled += event.quantity;
     else if (event.kind === "refund") state.refunded_minor += event.amount_minor;
-    else {
+    else if (event.kind === "payment") state.paid_minor += event.amount_minor;
+    else if (event.kind === "collect" || event.kind === "release") {
+      const asset = state.assets.find(a => a.delivery === event.delivery);
+      const delta = event.kind === "collect" ? event.amount_minor : -event.amount_minor;
+      asset.held_minor += delta;
+      state.held_minor += delta;
+    } else {
       const asset = state.assets.find(a => a.id === event.asset && !a.returned);
       asset.returned = true;
       state.deposit_minor -= asset.deposit_minor;
     }
   }
+  state.due_minor = state.delivered * state.unit_minor - state.paid_minor;
   state.remaining = state.committed - state.delivered - state.cancelled;
   state.overdue = state.assets.filter(a => !a.returned && Date.parse(a.due) < now).map(a => a.id);
   return state;
@@ -84,7 +91,7 @@ function ledger(app, auth, body) {
     if (previous.quote !== body.quote || previous.actor !== auth.id || previous.fingerprint !== fingerprint) reject("Event key conflict");
     return {status:"duplicate", ...prior};
   }
-  if (!["commit","deliver","cancel","refund","return"].includes(event.kind)) reject("Invalid order event");
+  if (!["commit","deliver","cancel","refund","return","payment","collect","release"].includes(event.kind)) reject("Invalid order event");
   const q = app.findRecordById("product_events", body.quote);
   if (q.getString("kind") !== "quote") reject("Quote required");
   if (!safeInt(event.quantity) || !safeInt(event.amount_minor) || !safeInt(event.deposit_minor)) reject("Invalid quantities or amounts");
@@ -110,9 +117,21 @@ function ledger(app, auth, body) {
         if (custody.length && custody[custody.length-1].kind === "deliver") reject("Keg already in custody");
       } else if (event.asset || event.deposit_minor || event.due) reject("Only keg deliveries may carry deposits");
       if (!Number.isSafeInteger(prior.deposit_minor + event.deposit_minor)) reject("Deposit out of range");
+    } else if (["payment","collect","release"].includes(event.kind)) {
+      if (!safeInt(event.amount_minor,1) || !/^[A-Za-z0-9_-]{1,80}$/.test(event.receipt) ||
+          all.some(e=>["payment","collect","release"].includes(e.kind) && e.receipt === event.receipt)) reject("Unique settlement reference and positive amount required");
+      if (event.kind === "payment") {
+        if (event.amount_minor > prior.due_minor) reject("Payment exceeds balance");
+      } else {
+        const collecting = event.kind === "collect";
+        const keg = prior.assets.find(a=>a.id===event.asset && (collecting ? !a.returned : a.returned && a.held_minor>0));
+        if (!keg || event.amount_minor > (collecting ? keg.deposit_minor-keg.held_minor : keg.held_minor) ||
+            (collecting && !safeInt(prior.held_minor+event.amount_minor))) reject("Invalid keg settlement");
+        event.delivery = keg.delivery;
+      }
     } else if (event.kind === "refund") {
       if (!event.receipt || all.some(e => e.kind === "refund" && e.receipt === event.receipt) ||
-          !safeInt(event.amount_minor,1) || event.amount_minor > prior.delivered * prior.unit_minor - prior.refunded_minor) reject("Invalid refund");
+          !safeInt(event.amount_minor,1) || event.amount_minor > prior.paid_minor - prior.refunded_minor) reject("Invalid refund");
     } else if (event.kind === "return") {
       if (!prior.assets.some(a => a.id === event.asset && !a.returned)) reject("Keg not in order custody");
     }
@@ -130,7 +149,7 @@ function ledger(app, auth, body) {
   row.set("sequence",all.length ? all[all.length-1].sequence+1 : 1);
   row.set("payload",JSON.stringify(event));
   app.save(row);
-  return {status:"ok", ...snapshot(all.concat([{...event,quote:body.quote}]),body.quote,now)};
+  return {status:"ok", ...snapshot(all.concat([{...event,key:body.key,quote:body.quote}]),body.quote,now)};
 }
 
 // Owner-scoped digest counts; no receipt, customer or keg identifiers in email.

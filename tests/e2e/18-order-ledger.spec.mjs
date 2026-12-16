@@ -32,12 +32,23 @@ test('manager wholesale UI records commitment, verified delivery, refund, return
   await save.click();
   await expect(page.locator('#orderView')).toContainText('Outstanding units: 1');
   await expect(page.locator('#orderView')).toContainText('Overdue kegs: UI-KEG-1');
+  async function settle(kind,ref,amount,expected){
+    await action.selectOption(kind);
+    await page.locator('[name=reference]').fill(ref);
+    await page.locator('[name=settlement]').fill(amount);
+    await page.locator('[name=asset]').fill('UI-KEG-1');
+    await save.click();
+    await expect(page.locator('#orderView')).toContainText(expected);
+  }
+  await settle('payment','p1','50000','Pagado: CRC 50000.00');
+  await settle('collect','c1','8000','En garantía: CRC 8000.00');
   await action.selectOption('refund');
   await page.locator('[name=receipt]').fill('order-ui-refund');
   await page.locator('[name=refund]').fill('1000');
   await save.click();await expect(page.locator('#orderView')).toContainText('Refunds: CRC 1000.00');
   await action.selectOption('return');await page.locator('[name=asset]').fill('UI-KEG-1');await save.click();
   await expect(page.locator('#orderView')).toContainText('Deposit balance: CRC 0.00');
+  await settle('release','r1','8000','En garantía: CRC 0.00');
   // Lost response is retryable with the exact same event key.
   let key;await page.route('**/api/crm/v1/orders',async route=>{
     const body=route.request().postDataJSON();
