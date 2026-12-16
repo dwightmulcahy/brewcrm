@@ -79,6 +79,15 @@ test('wholesale page displays empty and disabled states and supports case delive
   await page.locator('[name=receipt]').fill('case-fixture-receipt');
   await page.locator('#orderEvent button[type=submit]').click();
   await expect(page.locator('#orderView')).toContainText('Outstanding units: 0');
+  const original=(await api.list('touches','account = "'+account.id+'"')).items.find(row=>row.external_id==='loyverse:case-fixture-receipt');
+  await api.call('DELETE','/api/collections/touches/records/'+original.id,undefined,'super');
+  await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',external_id:'loyverse:reissued',occurred_at:new Date().toISOString(),amount:2000,pos_lines:JSON.stringify([{variant:'case-fixture-variant',quantity:2,currency:'CRC',unit:1000}])},'super');
+  await page.goto('/#/account/'+account.id);
+  await page.getByRole('link',{name:'Wholesale orders'}).click();
+  await page.getByLabel('Order action').selectOption('replace:case-fixture-receipt');
+  await page.locator('[name=receipt]').fill('reissued');
+  await page.locator('#orderEvent button[type=submit]').click();
+  await expect(page.locator('#orderView ol')).toContainText('case-fixture-receipt reissued');
   await page.route('**/api/crm/v1/orders',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({status:'disabled'})}));
   await page.goto('/#/account/'+account.id);
   await page.getByRole('link',{name:'Wholesale orders'}).click();
