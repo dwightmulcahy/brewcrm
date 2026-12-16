@@ -49,18 +49,13 @@ test('rate-limited sign-in explains the wait', async ({ page }) => {
 
 test('expired sessions go back to sign-in', async ({ page }) => {
   await signInAdmin(page);
-  // token rejected on reload: boot-time refresh fails
-  await page.evaluate(() => {
-    const a = JSON.parse(localStorage.getItem('pocketbase_auth'));
-    a.token = a.token.slice(0, -4) + 'xxxx';
-    localStorage.setItem('pocketbase_auth', JSON.stringify(a));
-  });
-  await page.route('**/api/collections/users/auth-refresh', (r) => r.fulfill({ status: 401, contentType: 'application/json', body: '{"status":401,"message":"x","data":{}}' }));
+  expect(await page.evaluate(()=>[localStorage.getItem("pocketbase_auth"),sessionStorage.getItem("pocketbase_auth")])).toEqual([null,null]);
+  await page.evaluate(()=>localStorage.setItem("pocketbase_auth",'{"token":"legacy"}'));
   await page.reload();
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 
   // 401 while loading a page also signs out
-  await page.unroute('**/api/collections/users/auth-refresh');
+  expect(await page.evaluate(()=>localStorage.getItem('pocketbase_auth'))).toBeNull();
   await signInAdmin(page);
   await page.route('**/api/collections/accounts/records*', (r) => r.fulfill({ status: 401, contentType: 'application/json', body: '{"status":401,"message":"expired","data":{}}' }));
   await page.goto('/#/accounts');

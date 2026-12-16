@@ -1,5 +1,13 @@
 import { test, expect, signInAdmin, dialog, toast, E2E } from './fixtures.mjs';
 
+// The OAuth round trip destroys the original document and its in-memory session.
+async function resumeSettings(page) {
+  await expect(page).toHaveURL(/#\/settings[?]google=/);
+  await page.getByLabel('Email',{exact:true}).fill(E2E.admin.email);
+  await page.getByLabel('Password',{exact:true}).fill(E2E.admin.password);
+  await page.getByRole('button',{name:'Sign in'}).click();
+}
+
 test('settings: integrations configured, Gmail connect → sync → disconnect', async ({ page, api }) => {
   const { account } = await api.account('Gmail Bar');
   await api.create('contacts', { account: account.id, name: 'Owner', email: 'owner@esquina.cr' });
@@ -15,6 +23,7 @@ test('settings: integrations configured, Gmail connect → sync → disconnect',
     return r.fulfill({ status: 302, headers: { Location: `${E2E.baseURL}/api/crm/google/callback?code=CODE&state=${state}` } });
   });
   await page.getByRole('button', { name: 'Connect Gmail' }).click();
+  await resumeSettings(page);
   await expect(toast(page)).toHaveText('Gmail connected');
   await expect(page).toHaveURL(/#\/settings$/);
   await expect(page.getByText('Connected as brewer@example.com')).toBeVisible();
@@ -115,6 +124,7 @@ test('personal mailbox consent, manual sync and local revocation', async ({page}
   });
   await page.locator('[data-route=settings]').click();
   await page.getByText('Link my mailbox').click();
+  await resumeSettings(page);
   const syncing = page.waitForResponse(r=>r.url().endsWith('/api/crm/mailbox') && r.request().postDataJSON().action==='sync');
   await page.getByText('Import activity').click();
   expect((await syncing).ok()).toBeTruthy();

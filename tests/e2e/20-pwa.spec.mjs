@@ -5,7 +5,7 @@ test('installable PWA uses a public offline fallback without caching CRM data',a
   await page.evaluate(()=>navigator.serviceWorker.ready);
   const cache=await page.evaluate(async()=>{const c=await caches.open('brewcrm-offline-v2');return (await c.keys()).map(r=>new URL(r.url).pathname);});
   expect(cache.sort()).toEqual(['/cold.js','/offline.html']);
-  await page.reload();await expect(page.getByRole('heading',{name:'Pipeline'})).toBeVisible();
+  await page.reload();await signInAdmin(page);await expect(page.getByRole('heading',{name:'Pipeline'})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
   await context.setOffline(true);
   await page.goto('/index.html?offline-navigation=1');
