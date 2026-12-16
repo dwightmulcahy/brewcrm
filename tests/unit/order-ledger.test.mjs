@@ -85,6 +85,19 @@ test('wholesale order ledger enforces state, custody, money, idempotency and aut
   assert.equal(proj[quote].quantity,0);assert.equal(proj[other].quantity,2);assert.equal(proj[can].quantity,0);
   const deleted=rt.app.findFirstRecordByData('touches','external_id','loyverse:sale-1');rt.app.delete(deleted);
   assert.throws(()=>rt.ctx.require(rt.ctx.__hooks+'/lib/order-ledger.js').projectionOrders(rt.app),/reconciliation required/);
+  assert.deepEqual(Array.from(send('status').conflicts),['sale-1']);
+  const replacement={previous:'sale-1',receipt:'replacement',key:'replacement-key-0001'};
+  assert.throws(()=>send('reconcile',{...replacement,receipt:'sale-2'}),/unused replacement/);
+  assert.throws(()=>send('reconcile',replacement),/POS receipt/);
+  receipt('replacement');
+  const resolved=send('reconcile',replacement);
+  assert.equal(resolved.delivered,1);
+  assert.equal(resolved.held_minor,0);
+  assert.equal(resolved.refunded_minor,1000);
+  assert.equal(send('reconcile',replacement).status,'duplicate');
+  assert.equal(send('status').conflicts.length,0);
+  assert.equal(send('status').history[1].receipt,'sale-1');
+  assert.equal(rt.ctx.require(rt.ctx.__hooks+'/lib/order-ledger.js').projectionOrders(rt.app)[quote].quantity,0);
   // Every event is append-only and the persisted sequence is monotonic.
   const rows=rt.app.rows('wholesale_ledger');
   assert.deepEqual(rows.map(r=>r.sequence),rows.map((_,i)=>i+1));

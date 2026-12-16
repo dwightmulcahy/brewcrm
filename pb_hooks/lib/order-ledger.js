@@ -28,7 +28,7 @@ function snapshot(events, quote, now) {
       const delta = event.kind === "collect" ? event.amount_minor : -event.amount_minor;
       asset.held_minor += delta;
       state.held_minor += delta;
-    } else {
+    } else if (event.kind === "return") {
       const asset = state.assets.find(a => a.id === event.asset && !a.returned);
       asset.returned = true;
       state.deposit_minor -= asset.deposit_minor;
@@ -58,6 +58,20 @@ function receiptMatch(app, q, event, variant) {
     Math.round(-row.getFloat("amount") * 100) >= event.amount_minor;
 }
 
+// Fold replacements over the original transaction without replaying custody or money.
+function mismatches(app, all, q, variant) {
+  const active = new Map();
+  for (const row of all.filter(e=>e.quote===q.id)) {
+    if (["deliver","refund"].includes(row.kind)) active.set(row.receipt,row);
+    if (row.kind==="reconcile") {
+      const original = active.get(row.previous);
+      active.delete(row.previous);
+      active.set(row.receipt,{...original,receipt:row.receipt});
+    }
+  }
+  return Array.from(active.values()).filter(row=>!receiptMatch(app,q,row,variant));
+}
+
 function projectionOrders(app) {
   const all = entries(app);
   const orders = {};
@@ -66,9 +80,7 @@ function projectionOrders(app) {
     const variant = e.variant_id || app.findRecordById("products",q.getString("product")).getString("variant_key");
     const state = snapshot(all,e.quote,Date.now());
     // A later POS cancellation or correction must not silently produce an inaccurate projection.
-    for (const delivered of all.filter(row=>row.quote===e.quote && ["deliver","refund"].includes(row.kind))) {
-      if (!receiptMatch(app,q,delivered,variant)) reject("Wholesale receipt reconciliation required");
-    }
+    if (mismatches(app,all,q,variant).length) reject("Wholesale receipt reconciliation required");
     orders[e.quote] = {event_id:e.quote,variant_id:variant,quantity:state.remaining,package:q.getString("pack"),state:"committed",receipt:""};
   }
   return orders;
@@ -81,9 +93,16 @@ function ledger(app, auth, body) {
   const all = entries(app);
   const now = Date.now();
   const prior = snapshot(all, body.quote, now);
-  if (body.kind === "status") return {status:"ok", ...prior, history:all.filter(e => e.quote === body.quote)};
+  const history = all.filter(e=>e.quote===body.quote);
+  const commitment = history.find(e=>e.kind==="commit");
+  const conflicts = () => {
+    const quote = app.findRecordById("product_events",body.quote);
+    return mismatches(app,all,quote,commitment.variant_id || app.findRecordById("products",quote.getString("product")).getString("variant_key"));
+  };
+  if (body.kind === "status") return {status:"ok", ...prior, history, conflicts:commitment ? conflicts().map(row=>row.receipt) : []};
   if (!/^[a-zA-Z0-9_-]{16,80}$/.test(String(body.key || ""))) reject("Invalid event key");
   const event = {kind:body.kind, quantity:body.quantity ?? 0, asset:String(body.asset || "").trim(), due:String(body.due || ""), deposit_minor:body.deposit_minor ?? 0, amount_minor:body.amount_minor ?? 0, receipt:String(body.receipt || "").trim()};
+  if (event.kind==="reconcile") event.previous=String(body.previous||"").trim();
   const previous = all.find(e => e.key === body.key);
   // Replay must match exactly, including quote and actor; changed payload is a conflict.
   const fingerprint = JSON.stringify(event);
@@ -91,10 +110,11 @@ function ledger(app, auth, body) {
     if (previous.quote !== body.quote || previous.actor !== auth.id || previous.fingerprint !== fingerprint) reject("Event key conflict");
     return {status:"duplicate", ...prior};
   }
-  if (!["commit","deliver","cancel","refund","return","payment","collect","release"].includes(event.kind)) reject("Invalid order event");
+  if (!["commit","deliver","cancel","refund","return","payment","collect","release","reconcile"].includes(event.kind)) reject("Invalid order event");
   const q = app.findRecordById("product_events", body.quote);
   if (q.getString("kind") !== "quote") reject("Quote required");
   if (!safeInt(event.quantity) || !safeInt(event.amount_minor) || !safeInt(event.deposit_minor)) reject("Invalid quantities or amounts");
+  const used = all.some(e=>["deliver","refund","reconcile"].includes(e.kind) && e.receipt===event.receipt);
   if (event.kind === "commit") {
     if (prior.committed || event.quantity !== q.getFloat("quantity") || !safeInt(event.quantity,1) ||
         !["CRC","USD"].includes(q.getString("currency")) || !safeInt(q.getFloat("unit_minor")) ||
@@ -110,7 +130,7 @@ function ledger(app, auth, body) {
       if (!safeInt(event.quantity,1) || event.quantity > prior.remaining) reject("Quantity exceeds remaining order");
     }
     if (event.kind === "deliver") {
-      if (!event.receipt || all.some(e => e.kind === "deliver" && e.receipt === event.receipt)) reject("Unique POS receipt required");
+      if (!event.receipt || used) reject("Unique POS receipt required");
       if (q.getString("pack") === "sixtel") {
         if (event.quantity !== 1 || !/^[A-Za-z0-9_-]{1,80}$/.test(event.asset) || !Number.isFinite(Date.parse(event.due))) reject("One identified keg and due date required");
         const custody = all.filter(e => e.asset === event.asset && ["deliver","return"].includes(e.kind));
@@ -130,16 +150,21 @@ function ledger(app, auth, body) {
         event.delivery = keg.delivery;
       }
     } else if (event.kind === "refund") {
-      if (!event.receipt || all.some(e => e.kind === "refund" && e.receipt === event.receipt) ||
+      if (!event.receipt || used ||
           !safeInt(event.amount_minor,1) || event.amount_minor > prior.paid_minor - prior.refunded_minor) reject("Invalid refund");
     } else if (event.kind === "return") {
       if (!prior.assets.some(a => a.id === event.asset && !a.returned)) reject("Keg not in order custody");
     }
   }
-  if (["deliver","refund"].includes(event.kind)) {
-    const commitment = all.find(e=>e.quote===body.quote && e.kind==="commit");
+  if (["deliver","refund","reconcile"].includes(event.kind)) {
+    let match = event;
+    if (event.kind==="reconcile") {
+      const original = conflicts().find(row=>row.receipt===event.previous);
+      if (!original || !event.receipt || used) reject("Select an unresolved receipt and an unused replacement");
+      match = {...original,receipt:event.receipt};
+    }
     const variant = commitment.variant_id || app.findRecordById("products",q.getString("product")).getString("variant_key");
-    if (!receiptMatch(app,q,event,variant)) reject("POS receipt does not match account, product, currency or amount");
+    if (!receiptMatch(app,q,match,variant)) reject("POS receipt does not match account, product, currency or amount");
   }
   event.fingerprint = fingerprint;
   const row = new Record(app.findCollectionByNameOrId("wholesale_ledger"));
