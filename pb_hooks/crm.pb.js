@@ -418,3 +418,15 @@ routerAdd("POST", "/api/crm/field/visit", e => {
   $app.runInTransaction(tx => { result = require(`${__hooks}/lib/offline-visit.js`).visit(tx,e.auth,e.requestInfo().body || {}); });
   return e.json(200,result);
 }, $apis.requireAuth());
+
+// Account deletion cascades to product_events. Preserve the quote and account
+// used to interpret historical payments, even when wholesale is later disabled.
+onRecordDelete(e => {
+  const quotes = e.app.findRecordsByFilter("product_events","account = {:id} && kind = 'quote'","",0,0,{id:e.record.id});
+  for (const quote of quotes) {
+    if (e.app.findRecordsByFilter("wholesale_ledger","quote = {:id}","",1,0,{id:quote.id}).length) {
+      throw new ForbiddenError("Account has wholesale history and cannot be deleted");
+    }
+  }
+  e.next();
+}, "accounts");

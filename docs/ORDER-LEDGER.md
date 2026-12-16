@@ -12,3 +12,5 @@ Managers and administrators open an account and choose Wholesale orders. Select 
 
 ## Reconcile cancelled or corrected receipts
 After a sync, open the order and check the action list for Reconcile. If the original POS record was restored, sync again. For a replacement, verify the original transaction actually occurred and enter the newly imported receipt number. The server requires the same customer, variant, currency and adequate quantity or refund amount. The original receipt stays reserved. History retains both references and the actor. Replacement never repeats fulfillment, refunds, keg movements or payments. If no legitimate replacement exists, leave projection blocked and investigate with the manager. Never enter a fictitious receipt.
+
+Account deletion is blocked for any account with ledger history, even after cancellation, settlement or disabling wholesale. Retain the account and its original quotes for audit.
