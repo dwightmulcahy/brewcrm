@@ -1,11 +1,44 @@
 /* BrewCRM front-end: vanilla JS + PocketBase SDK, hash routing. */
 "use strict";
 
-const pb = new PocketBase(window.location.origin);
+// Keep the SDK session in this document only. Broadcast invalidation, never credentials.
+localStorage.removeItem("pocketbase_auth");
+const logoutSignal = "brewcrm.logout";
+const session = {
+  token:"", record:null, listeners:new Set(),
+  get isValid() {
+    if (!this.token) return false;
+    const payload=this.token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");
+    return JSON.parse(atob(payload)).exp > Date.now()/1000;
+  },
+  save(token,record) {
+    this.token=token;
+    this.record=record;
+    for (const callback of this.listeners) callback(token,record);
+  },
+  clear() {
+    this.save("",null);
+    localStorage.setItem(logoutSignal,crypto.randomUUID());
+  },
+  onChange(callback) { this.listeners.add(callback); },
+};
+const pb = new PocketBase(window.location.origin,session);
+window.addEventListener("storage",event=>{
+  if (event.key===logoutSignal && session.token) {
+    session.save("",null);
+    // A network reload can fail offline. Detach every old form and dialog
+    // immediately, including any targets of in-flight route handlers.
+    const notice = document.createElement("main");
+    notice.innerHTML = '<p role="alert">Signed out / Sesión cerrada</p><a class="btn" href="/?signin=1">Sign in / Iniciar sesión</a>';
+    document.body.replaceChildren(notice);
+    notice.querySelector("a").focus();
+  }
+});
+window.addEventListener("pageshow",event=>{ if (event.persisted) location.reload(); });
 pb.autoCancellation(false);
 
-const spanish = localStorage.getItem("brewcrm.language") === "es";
-const locale = spanish ? "es-CR" : "en-CR";
+let spanish = localStorage.getItem("brewcrm.language") === "es";
+let locale = spanish ? "es-CR" : "en-CR";
 const messages = {
   "Volume equivalents (approx.)": "Equivalencias de volumen (aprox.)",
   "Back": "Volver",
@@ -464,12 +497,17 @@ const messages = {
 };
 const tr = key => spanish && Object.hasOwn(messages, key) ? messages[key] : key;
 document.documentElement.lang = locale;
-for (const item of document.querySelectorAll("#nav a, #quickLog, #topbar [data-about]")) item.textContent = tr(item.textContent);
+const navigationLabels = Array.from(document.querySelectorAll("#nav a, #quickLog, #topbar [data-about]"),item=>[item,item.textContent]);
+for (const [item,label] of navigationLabels) item.textContent = tr(label);
 const lang = document.getElementById("language");
 lang.value = spanish ? "es" : "en";
 lang.onchange = () => {
   localStorage.setItem("brewcrm.language", lang.value);
-  location.reload();
+  spanish=lang.value==="es";
+  document.documentElement.lang=locale=spanish?"es-CR":"en-CR";
+  for (const [item,label] of navigationLabels) item.textContent=tr(label);
+  translateOptions();
+  render();
 };
 
 const STAGES = [
@@ -477,14 +515,19 @@ const STAGES = [
   ["first_order", "First order"], ["recurring", "Recurring"], ["dormant", "Dormant"], ["lost", "Lost"],
 ];
 const DARK_STAGES = new Set(["first_order", "recurring", "proposal"]);
-for (const row of STAGES) row[1] = tr(row[1]);
 const STAGE_LABEL = Object.fromEntries(STAGES);
 const TOUCH_TYPES = [
   ["visit", "Visit"], ["call", "Call"], ["whatsapp", "WhatsApp"], ["email", "Email"],
   ["tasting", "Tasting"], ["event", "Event"], ["order", "Order"], ["other", "Other"],
 ];
-for (const row of TOUCH_TYPES) row[1] = tr(row[1]);
 const TOUCH_LABEL = Object.fromEntries(TOUCH_TYPES);
+const originalLabels=[...STAGES,...TOUCH_TYPES].map(row=>[row,row[1]]);
+function translateOptions() {
+  for (const [row,label] of originalLabels) row[1]=tr(label);
+  Object.assign(STAGE_LABEL,Object.fromEntries(STAGES));
+  Object.assign(TOUCH_LABEL,Object.fromEntries(TOUCH_TYPES));
+}
+translateOptions();
 const ACCOUNT_TYPES = ["bar", "restaurant", "hotel", "cafe", "retail", "supermarket", "event", "distributor", "other"];
 const LEAD_PRESETS = ["bar", "restaurante", "hotel", "licorera", "cervecería artesanal", "pub", "gastropub", "minisúper"];
 
@@ -997,7 +1040,7 @@ pb.authStore.onChange((_,record)=>{
   if (visitOwner && visitOwner !== record?.id && $("#offlineVisit")) {
     app.replaceChildren();
     window.ononline=window.onoffline=null;
-    queueMicrotask(render);
+    queueMicrotask(()=>{ if (app.isConnected) render(); });
   }
   visitOwner=record?.id;
   if (visitVault && visitVault.user !== record?.id) visitVault=null;
@@ -2150,9 +2193,5 @@ $("#quickLog").addEventListener("click", () => {
 
 (async () => {
   await publicConfig;
-  if (pb.authStore.isValid) {
-    try { await pb.collection("users").authRefresh(); } catch (_) { pb.authStore.clear(); }
-    await loadStatus();
-  }
   render();
 })();

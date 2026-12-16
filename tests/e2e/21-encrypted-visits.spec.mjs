@@ -20,6 +20,8 @@ test('encrypted offline drafts survive reload and are unlocked only with the cor
   await page.evaluate(()=>{window.ononline=null;});
   await context.setOffline(false);
   await page.reload();
+  await signInAdmin(page);
+  await page.goto('/#/offline-visits');
   const fresh=page;
   await expect(fresh.locator('#vaultStatus')).toHaveText('Encrypted storage locked');
   await fresh.getByLabel('Offline passphrase',{exact:true}).fill('wrong-passphrase-12345');
@@ -40,6 +42,7 @@ test('a stale tab cannot replace or delete a newer vault and logout clears both 
   const {account}=await api.account('Private field account');
   await signInAdmin(page);
   const other=await context.newPage();
+  await signInAdmin(other);
   for (const tab of [page,other]) {
     await tab.goto('/#/offline-visits');
     await tab.locator('#visitVault input').fill('test-only-secret-phrase');
@@ -62,4 +65,39 @@ test('a stale tab cannot replace or delete a newer vault and logout clears both 
   expect(await read()).toBe(latest);
   await other.locator('#logout').click();
   for (const tab of [page,other]) await expect(tab.locator('#offlineVisit')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Signed out');
+  await expect(page.getByRole('link',{name:/Sign in/})).toBeFocused();
+  await expect(page.locator('dialog')).toHaveCount(0);
+});
+
+test('a new tab receives no login and changing its preferences does not sign out the original',async({page,context})=>{
+  await signInAdmin(page);
+  const other=await context.newPage();
+  await other.goto('/');
+  await expect(other.getByRole('button',{name:'Sign in'})).toBeVisible();
+  await page.evaluate(()=>{
+    window.preferenceChange=new Promise(resolve=>{
+      window.addEventListener('storage',event=>resolve(event.key),{once:true});
+    });
+  });
+  await other.evaluate(()=>localStorage.setItem('brewcrm.language',localStorage.getItem('brewcrm.language')==='es'?'en':'es'));
+  expect(await page.evaluate(()=>window.preferenceChange)).toBe('brewcrm.language');
+  await page.goto('/#/accounts');
+  await expect(page.locator('#newAcc')).toBeVisible();
+});
+test.describe('logout during interrupted navigation',()=>{
+test.use({serviceWorkers:'block'});
+test('remote logout clears the token before the next document loads',async({page,context})=>{
+  await signInAdmin(page);
+  const sender=await context.newPage();
+  await sender.goto('/');
+  // Keep the outgoing document alive to inspect its session even if navigation stalls.
+  await page.route('**/*',route=>route.request().isNavigationRequest()
+    ? route.fulfill({status:204}) : route.continue());
+  const navigation=page.waitForResponse(response=>response.request().isNavigationRequest() && response.status()===204);
+  await sender.evaluate(()=>localStorage.setItem('brewcrm.logout',crypto.randomUUID()));
+  await page.getByRole("link",{name:/Sign in/}).click();
+  await navigation;
+  expect(await page.evaluate(()=>session.token==='' && session.record===null)).toBe(true);
+});
 });

@@ -51,6 +51,8 @@ test('encrypted visit vault rejects tampering and wrong passphrases without repl
   await page.route('**/api/crm/field/visit',route=>route.abort());
   await context.setOffline(false);
   await page.reload();
+  await signInAdmin(page);
+  await page.goto('/#/offline-visits');
   await page.unroute('**/api/crm/field/visit');
   await expect(page.locator('#vaultStatus')).toHaveText('Encrypted storage locked');
   await unlock('incorrect-fixture-passphrase');
