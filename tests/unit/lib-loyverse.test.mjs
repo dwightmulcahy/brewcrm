@@ -126,9 +126,9 @@ describe('Loyverse sync', () => {
   test('stops after 400 pages and tolerates empty responses', () => {
     const rt = createRuntime({ env, routes: [{ match: /receipts/, reply: () => ({ json: { cursor: 'again' } }) }] });
     save(rt, 'accounts', { pos_customer_id: 'C1', pos_backfilled: true });
-    rt.lib().kvSet('loyverse:watermark', iso(DAY));
-    const r = rt.lib().loyverseSync();
-    assert.deepEqual([r.pages, r.backfill], [400, false]);
+    const watermark=iso(DAY); rt.lib().kvSet('loyverse:watermark', watermark);
+    assert.throws(()=>rt.lib().loyverseSync(),/Incomplete Loyverse/);
+    assert.equal(rt.lib().kvGet('loyverse:watermark',''),watermark);
     const rt2 = createRuntime({ env, routes: [{ match: /receipts/, reply: () => ({}) }] });
     save(rt2, 'accounts', { pos_customer_id: 'C1' });
     assert.strictEqual(rt2.lib().loyverseSync().scanned, 0);
@@ -211,4 +211,23 @@ test('Loyverse provider errors do not echo access tokens', () => {
   const secret = 'private-token-fixture';
   const rt = createRuntime({ env: { LOYVERSE_ACCESS_TOKEN: secret }, routes: [{ match: /customers/, reply: () => ({ status: 500, body: secret }) }] });
   assert.throws(() => rt.lib().loyverseCustomers(''), err => !err.message.includes(secret) && /500/.test(err.message));
+});
+
+test('receipt corrections remove stale matches even after losing the customer link',()=>{
+  let receipts=[];
+  const rt=createRuntime({env,routes:[{match:/receipts/,reply:()=>({json:{receipts}})}]});
+  const sync=rt.lib().loyverseSync;
+  save(rt,'accounts',{pos_customer_id:'C1'});
+  const sale={receipt_number:'R',customer_id:'C1',receipt_date:iso(DAY),total_money:33};
+  for(const correction of [{customer_id:'OTHER'},{customer_id:null,cancelled_at:iso(0)}]){
+    receipts=[sale];assert.equal(sync().created,1);
+    receipts=[{...sale,...correction}];assert.equal(sync().removed,1);
+    assert.equal(sync().removed,0);
+    assert.equal(rt.app.rows('accounts')[0].order_total,0);
+  }
+  save(rt,'touches',{external_id:'loyverse:R',source:'manual',type:'order'});
+  assert.throws(sync,/identity conflict/);
+  assert.equal(rt.app.rows('touches')[0].source,'manual');
+  receipts=[{...sale,receipt_number:''}];
+  assert.throws(sync,/Missing Loyverse/);
 });

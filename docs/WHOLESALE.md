@@ -43,3 +43,6 @@ PB_BIN=$(scripts/fetch-pocketbase.sh) PYTHONPATH=../BrewForecast python tests/in
 ```
 
 The harness uses two loopback servers, fixture credentials and temporary databases. It verifies the stale-POS warning, three then two then zero committed sixtels, simultaneous delivery retries, and unchanged counted stock. Run separately from the mock-based suite.
+
+## Receipt corrections
+If a receipt is cancelled or moves to an unlinked customer, sync removes its imported order from CRM totals. Ledger history remains intact. A mismatched ledger receipt blocks projection. Verify customer assignment and original receipt in Loyverse, correct the source and sync again. A conflicting manual record or incomplete 400-page scan stops watermark advancement.

@@ -94,10 +94,10 @@ function applyOrderStage(tx, accountId, orderCount, lastOrder) {
 
 function loyverseSync() {
   if (!env("LOYVERSE_ACCESS_TOKEN", "")) return { skipped: "loyverse not configured" };
-  const accounts = $app.findRecordsByFilter("accounts", "pos_customer_id != ''", "", 2000, 0);
+  const accounts = $app.findRecordsByFilter("accounts", "pos_customer_id != ''", "", 0, 0);
   if (!accounts.length) return { updated: 0, note: "no accounts linked to Loyverse customers" };
 
-  const byCust = {};
+  const byCust = Object.create(null);
   let needBackfill = false;
   for (const a of accounts) {
     byCust[a.getString("pos_customer_id")] = a.id;
@@ -115,7 +115,6 @@ function loyverseSync() {
 
   const touchesCol = $app.findCollectionByNameOrId("touches");
   let created = 0, updatedTouches = 0, removed = 0, scanned = 0, pages = 0;
-  const touchedAccounts = {};
   let cursor = "";
   do {
     const data = loyGet("/receipts", { updated_at_min: from, limit: 250, cursor });
@@ -123,12 +122,15 @@ function loyverseSync() {
     for (const r of data.receipts || []) {
       scanned++;
       const accId = r.customer_id && byCust[r.customer_id];
-      if (!accId) continue;
+      if (!String(r.receipt_number ?? "").trim()) throw new Error("Missing Loyverse receipt number");
       const ext = "loyverse:" + r.receipt_number;
       let t = null;
       try { t = $app.findFirstRecordByData("touches", "external_id", ext); } catch (_) {}
-      if (r.cancelled_at) {
-        if (t) { $app.delete(t); removed++; touchedAccounts[accId] = true; }
+      if (t && (t.getString("source") !== "loyverse" || t.getString("type") !== "order")) {
+        throw new Error("Loyverse receipt identity conflict");
+      }
+      if (r.cancelled_at || !accId) {
+        if (t) { $app.delete(t); removed++; }
         continue;
       }
       const refund = r.receipt_type === "REFUND";
@@ -152,10 +154,11 @@ function loyverseSync() {
       t.set("external_id", ext);
       $app.save(t);
       if (isNew) created++; else updatedTouches++;
-      touchedAccounts[accId] = true;
     }
     cursor = data.cursor || "";
   } while (cursor && pages < 400);
+
+  if (cursor) throw new Error("Incomplete Loyverse receipt scan");
 
   // Recompute 12-month order stats + stages for every linked account
   const since = new Date(Date.now() - 365 * 86400000).toISOString().replace("T", " ");
