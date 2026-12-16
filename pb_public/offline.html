@@ -1,3 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#2F5D46"><title>BrewCRM offline</title></head>
-<body><main><h1>BrewCRM is offline / Sin conexión</h1><p>Reconnect to sign in and access accounts. If you already have an Offline visits tab open, use it to capture visits.</p><p>Vuelve a conectarte para iniciar sesión y acceder a las cuentas. Si ya tienes abierta una pestaña de Visitas sin conexión, úsala para registrar visitas.</p><p><a href="/">Try again / Reintentar</a></p></main></body></html>
+<body><main><h1>BrewCRM is offline / Sin conexión</h1><p>Reconnect to sign in and access accounts. If you already have an Offline visits tab open, use it to capture visits.</p><p>Vuelve a conectarte para iniciar sesión y acceder a las cuentas. Si ya tienes abierta una pestaña de Visitas sin conexión, úsala para registrar visitas.</p><p><a href="/">Try again / Reintentar</a></p><h2>Private device only / Solo dispositivo privado</h2>
+<p>Requires a previously enabled vault. Account access is checked at sync. / Requiere cifrado activado previamente. El acceso se verifica al sincronizar.</p>
+<form id="capture" autocomplete="off">
+<p><label>Visit code / Código de visita<br><input name="code" required pattern="[a-zA-Z0-9]{15}[.][a-zA-Z0-9]{15}" autocapitalize="off" spellcheck="false"></label></p>
+<p><label>Visit note / Nota<br><textarea rows="5" name="note" required maxlength="2000" spellcheck="false"></textarea></label></p>
+<p><label>Passphrase / Frase<br><input type="password" name="secret" autocomplete="new-password" required minlength="12"></label></p>
+<button name="save" type="submit">Save encrypted / Guardar cifrado</button></form>
+<p id="result" role="status"></p><script src="/cold.js" defer></script></main></body></html>

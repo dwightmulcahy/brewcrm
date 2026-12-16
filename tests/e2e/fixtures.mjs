@@ -45,10 +45,10 @@ export const test = base.extend({
   page: async ({ page }, use) => {
     await page.coverage.startJSCoverage({ resetOnNavigation: false });
     await use(page);
-    const entries = (await page.coverage.stopJSCoverage()).filter((e) => new URL(e.url).pathname === '/app.js');
+    const entries = (await page.coverage.stopJSCoverage()).filter((e) => ['/app.js','/cold.js'].includes(new URL(e.url).pathname));
     if (entries.length) {
       fs.mkdirSync(COV_DIR, { recursive: true });
-      const result = entries.map((e) => ({ scriptId: String(e.scriptId), url: APP_JS, functions: e.functions }));
+      const result = entries.map((e) => ({ scriptId: String(e.scriptId), url: APP_JS.replace(/app[.]js$/,path.basename(new URL(e.url).pathname)), functions: e.functions }));
       fs.writeFileSync(path.join(COV_DIR, `coverage-${process.pid}-${++n}.json`), JSON.stringify({ result }));
     }
   },
