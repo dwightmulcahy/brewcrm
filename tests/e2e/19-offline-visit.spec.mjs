@@ -56,6 +56,7 @@ test('encrypted visit vault rejects tampering and wrong passphrases without repl
   await unlock('incorrect-fixture-passphrase');
   await expect(page.locator('#toast')).toContainText('Could not unlock or save encrypted drafts');
   expect(await page.evaluate(k=>localStorage.getItem(k),saved.key)).toBe(saved.raw);
+  await page.locator("#toast").evaluate(el=>el.textContent="");
   const damaged=JSON.parse(saved.raw);
   damaged.payload=(damaged.payload[0]==='0'?'1':'0')+damaged.payload.slice(1);
   const damagedRaw=JSON.stringify(damaged);

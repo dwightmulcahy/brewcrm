@@ -35,3 +35,31 @@ test('encrypted offline drafts survive reload and are unlocked only with the cor
   await fresh.getByRole('button',{name:'Remove encrypted drafts'}).click();
   await expect(fresh.locator('#vaultStatus')).toHaveText('Memory only');
 });
+
+test('a stale tab cannot replace or delete a newer vault and logout clears both forms',async({page,context,api})=>{
+  const {account}=await api.account('Private field account');
+  await signInAdmin(page);
+  const other=await context.newPage();
+  for (const tab of [page,other]) {
+    await tab.goto('/#/offline-visits');
+    await tab.locator('#visitVault input').fill('test-only-secret-phrase');
+    await tab.locator('#visitVault button[type=submit]').click();
+    await expect(tab.locator('#vaultStatus')).toHaveText('Encrypted storage unlocked');
+  }
+  const read=()=>other.evaluate(()=>Object.entries(localStorage).find(([k])=>k.startsWith('brewcrm.offline-vault.'))[1]);
+  const latest=await read();
+  await other.goto("/#/settings");
+  await expect(other.locator("#logout")).toBeVisible();
+  await context.setOffline(true);
+  await page.locator('#offlineVisit select').selectOption(account.id);
+  await page.locator('#offlineVisit textarea').fill('Private stale note');
+  await page.locator('#offlineVisit button').click();
+  await expect(page.locator('#toast')).toContainText('Could not unlock');
+  await expect(page.locator('#offlineVisit textarea')).toHaveValue('Private stale note');
+  page.once('dialog',d=>d.accept());
+  await page.locator('#removeVault').click();
+  await page.evaluate(()=>navigator.locks.request(Object.keys(localStorage).find(k=>k.startsWith('brewcrm.offline-vault.')),()=>{}));
+  expect(await read()).toBe(latest);
+  await other.locator('#logout').click();
+  for (const tab of [page,other]) await expect(tab.locator('#offlineVisit')).toHaveCount(0);
+});

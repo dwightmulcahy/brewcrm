@@ -9,3 +9,5 @@ On the Offline visits screen, enter a separate passphrase of at least 12 charact
 
 ## Installable PWA
 The web app includes an install manifest and a service worker for HTTPS or localhost. Install via the browser's app-install menu if supported. The worker caches only a generic, bilingual offline fallback page; it never caches authenticated documents, tokens, API responses, or the admin dashboard. An existing Offline visits page continues to capture drafts while disconnected; a cold offline launch shows reconnection instructions rather than pretending to have current account permissions. Existing standalone offline edition is unchanged.
+
+Encrypted writes and deletion require Web Locks. Unlock the latest revision before deleting. If a second tab changes the vault, keep the unsaved form open, close the other tab, unlock again and resubmit. Signing out removes the visit form in other tabs.
