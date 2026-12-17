@@ -14,6 +14,8 @@ test('review multiple pages, exclude and restore, import, reassign and refresh',
   const search=page.locator('#posSearch'),status=page.locator('#posStatus');
   await search.fill('Directory shop');
   await expect(page.locator('#posCount')).toContainText('55 customers');
+  await page.locator('#posSort').selectOption('last_visit');
+  await expect(page.locator('[data-pos]')).toHaveCount(25);
   await page.locator('#posSort').selectOption('total_visits');
   await page.locator('#posNext').click();
   await page.locator('#posPrev').click();
