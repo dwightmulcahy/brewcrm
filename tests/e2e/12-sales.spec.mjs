@@ -92,6 +92,13 @@ test('overdue contact retains accepted and resolved state across dashboard visit
   await page.locator('[data-route=sales]').click();
   await page.locator('#salesOverview summary').click();
   await expect(page.locator('#salesOverview')).toContainText('30 days ·');
+  const compare=page.locator('[data-reorder-stock]');
+  await compare.click();
+  await expect(page.locator('#salesOverview')).toContainText('Projected shortage 1000 ml');
+  await expect(page.locator('#salesOverview')).toContainText('Discuss Amber');
+  await page.route('**/api/crm/v1/wholesale',r=>r.abort());
+  await compare.click();
+  await expect(page.locator('#salesOverview')).toContainText('Supply unverified');
   await item.getByText('Accept').click();
   await expect(item.getByText('Accept')).toBeDisabled();
   await item.getByText('Resolve').click();
@@ -120,6 +127,10 @@ test('reactivation prompts are snoozed for an inactive purchase cycle',async({pa
   await page.locator('[data-route=sales]').click();
   const item=page.locator('#dailyContacts article').filter({hasText:'Quiet shop'});
   await expect(item).toContainText('Reactivation');
+  await page.locator('#customer').selectOption(account.id);
+  await page.locator('#salesOverview summary').click();
+  await page.locator('[data-reorder-stock]').click();
+  await expect(page.locator('#salesOverview')).toContainText('currently mapped house beer');
   await item.getByText('Snooze 7 days').click();
   await expect(item).toHaveCount(0);
 });

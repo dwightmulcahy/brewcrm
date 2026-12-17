@@ -18,6 +18,10 @@ test('real BrewForecast reports physical stock separately from remaining orders'
   }
   await order({kind:'commit',quantity:3,key:'contract-commit-001'});
   await verify(3);
+  const mapping=await post('variant-history',{variant:'fixture-keg',pack:'sixtel',product:product.id,effective:'2020-01-01'});
+  const preview=await post('v1/wholesale',{probes:[mapping.id]});
+  expect(preview.data.demand.find(d=>d.event_id==='sample-0')).toMatchObject({state:'potential',committed_ml:0,beer_id:1});
+  expect(preview.data.allocation.find(p=>p.stock_type==='draft').reserved_ml).toBe(58680);
   await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',external_id:'loyverse:fixture-1',occurred_at:new Date().toISOString(),amount:50000,pos_lines:JSON.stringify([{variant:'fixture-keg',quantity:1,currency:'CRC',unit:50000}])},'super');
   const delivery={kind:'deliver',key:'contract-delivery-01',receipt:'fixture-1',asset:'K-1',due:'2027-01-02',quantity:1};
   const results=await Promise.all([order(delivery),order(delivery)]);

@@ -984,7 +984,8 @@ function salesOverview(rows,contacts,id,format,consistent) {
     <p>Previous month · ${prior} · ${format(net(prior))} net</p>
     ${consistent?`<details><summary>Potential reorders · next 7, 14 and 30 days</summary>
       <p>One next order per eligible account, based on recent purchase days. Windows overlap. Excludes pending deliveries and accounts inactive beyond twice their typical interval.</p>
-      ${windows.join("")}</details>`:""}</section>`;
+      ${windows.join("")}
+      ${pb.authStore.record.role==="administrator"?'<button class="btn" data-reorder-stock>Compare recurring products with stock</button><div role="status"></div>':""}</details>`:""}</section>`;
 }
 
 function accountSignals(receipts,mappings,deals,cadence,currency,now=Date.now()) {
@@ -1063,6 +1064,54 @@ function contactPanel(contacts,events,account) {
       <div class="toolbar">${[["accept","Accept"],["snooze","Snooze 7 days"],["dismiss","Dismiss"],["resolve","Resolve"],["stock-delay","Stock delay · 7 days"],["stock-lost","Lost to shortage"]].map(([action,label])=>
         `<button data-follow="${action}" data-account="${a.id}" data-cycle="${cycle}" data-sequence="${last?.sequence||0}" ${action==="accept" && last?.action==="accept"?"disabled":""}>${label}</button>`).join("")}</div></div></article>`).join("")}
     ${history.length?`<details><summary>Decision history</summary>${history.sort((a,b)=>b.at.localeCompare(a.at)).map(e=>`<p>${esc(e.at)} · <a href="#/account/${esc(e.account)}">${esc(e.account)}</a> · ${esc(e.action)} · ${esc(e.actor)}</p>`).join("")}</details>`:""}</section>`;
+}
+
+async function reorderSupply(button,contacts,orders,mappings,account) {
+  const output=button.nextElementSibling;
+  output.textContent="Checking supply…";
+  const today=purchaseDay(new Date().toISOString()),ideas=[],ids=[];
+  const grouped=new Map();
+  for (const r of orders) {
+    if (!grouped.has(r.account)) grouped.set(r.account,[]);
+    grouped.get(r.account).push(r);
+  }
+  for (const c of contacts) {
+    if ((account && c.a.id!==account) || c.p.elapsed>c.p.typical*2) continue;
+    for (const item of reorderEvidence(grouped.get(c.a.id),c.p,mappings,30).likely) {
+      const m=item.mapping;
+      if (m.origin_kind!=="brewed" || !["draft","sixtel","can12","can16"].includes(m.pack) || mappings.find(m.variant,today)?.id!==m.id) continue;
+      if (!ids.includes(m.id)) ids.push(m.id);
+      ideas.push({customer:c.a,index:ids.indexOf(m.id),ml:Math.round(item.quantity*m.milliliters)});
+    }
+  }
+  if (!ideas.length || ids.length>100) {
+    output.textContent="Choose an account with a recurring, currently mapped house beer.";return;
+  }
+  const response=await api("/v1/wholesale",{method:"POST",body:{probes:ids}}).catch(()=>null);
+  const data=response?.data;
+  if (response?.status!=="ok" || !data?.allocation) {
+    output.textContent="Supply unverified. Check stock before contacting customers.";return;
+  }
+  const byPool=new Map();
+  for (const idea of ideas) {
+    const d=data.demand.find(r=>r.event_id==="sample-"+idea.index && r.state==="potential" && r.committed_ml===0);
+    const pools=data.allocation.filter(p=>p.beer_id===d?.beer_id);
+    const pool=(d?.package==="can" && pools.find(p=>p.stock_type==="can"))||pools.find(p=>p.stock_type==="draft");
+    if (!pool || pool.available_ml===null) {output.textContent="Stock counts incomplete. Verify manually.";return;}
+    const group=byPool.get(pool)||{ml:0,customers:new Map()};
+    group.ml+=idea.ml;
+    group.customers.set(idea.customer.id,idea.customer.name);
+    byPool.set(pool,group);
+  }
+  output.innerHTML="<p>Next 30 days · recurring formats only. These estimates reserve no stock. Checked "+esc(data.generated_at)+"</p>"+
+    [...byPool].map(([pool,group])=>{
+      const gap=group.ml-pool.available_ml;
+      const alternative=data.allocation.find(p=>p.beer_id!==pool.beer_id && p.stock_type===pool.stock_type && p.available_ml>=group.ml && !byPool.has(p));
+      const advice=gap>0?"Projected shortage "+gap+" ml. Check the production plan.":"Confirm preferences before quoting.";
+      return `<p>${esc(pool.name)} · ${esc(pool.stock_type)} · estimated ${group.ml} ml · available ${pool.available_ml} ml · ${advice}
+        ${alternative?"Discuss "+esc(alternative.name)+" if packaging and preferences fit.":""}
+        ${[...group.customers].map(([id,name])=>`<a href="#/account/${esc(id)}">${esc(name)}</a>`).join(", ")}</p>`;
+    }).join("");
 }
 
 async function checkSupply(button,commitments) {
@@ -1244,6 +1293,8 @@ route("sales", async () => {
       <p>${tr("Current stage · value · average age")}</p>${stages.join("")}</section></div>`;
   };
   $("#metrics").onclick=async e=>{
+    const compare=e.target.closest("[data-reorder-stock]");
+    if (compare) return busy(compare,()=>reorderSupply(compare,contacts,orders,mappings,$("#customer").value));
     const supply=e.target.closest("[data-supply]");
     if (supply) return busy(supply,()=>checkSupply(supply,commitments.filter(r=>r.remaining && (!$("#customer").value || r.account===$("#customer").value))));
     const button=e.target.closest("[data-follow]");

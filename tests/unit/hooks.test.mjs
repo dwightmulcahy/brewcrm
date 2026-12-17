@@ -539,6 +539,15 @@ test('wholesale v1 retries safely, snapshots variants and rejects stale response
   data.receipt_watermark=new Date().toISOString();
   assert.equal(run({id:q.id,state:'committed'}).status,'ok');
   assert.equal(JSON.parse(rt.httpCalls.at(-1).body).events[0].variant_id,'v1');
+  rt.app.defineCollection('variant_history');
+  const mapping=new Record(rt.app.findCollectionByNameOrId('variant_history'),{variant:'v1',origin_kind:'brewed',pack:'can12',effective:'2020-01-01'});
+  rt.app.save(mapping);
+  assert.throws(()=>run({probes:[mapping.id],id:q.id}),BadRequestError);
+  run({probes:[mapping.id]});
+  const sample=JSON.parse(rt.httpCalls.at(-1).body).events.at(-1);
+  assert.deepEqual(sample,{event_id:'sample-0',variant_id:'v1',quantity:1,package:'can',state:'potential',receipt:''});
+  mapping.set('origin_kind','resold');rt.app.save(mapping);
+  assert.throws(()=>run({probes:[mapping.id]}),BadRequestError);
   data.generated_at='2020-01-01T00:00:00Z';
   assert.equal(run().status,'stale');
   response={json:{}};
