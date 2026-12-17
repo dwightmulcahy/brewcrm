@@ -49,3 +49,20 @@ test('deal calculates package quantities and negotiated prices, persists and pro
   const invalid=await request.patch('/api/collections/deals/records/'+deal.id,{headers:{Authorization:await api.token()},data:{package_estimate:'{}'}});
   expect(invalid.status()).toBe(400);
 });
+
+test('server controls deal history and displays prior month variance',async({page,api})=>{
+  const {deal,account}=await api.account('History fixture',{}, {value:100,currency:'CRC',est_liters_month:20});
+  const edited=await api.update('deals',deal.id,{estimate_history:'[]',value:200});
+  expect(JSON.parse(edited.estimate_history).at(-1).value).toBe(200);
+  await signInAdmin(page);
+  await page.goto('/#/account/'+account.id);
+  await page.route('**/collections/deals/records?*',async route=>{
+    const response=await route.fetch(),json=await response.json();
+    for(const d of json.items) d.estimate_history=JSON.stringify([{day:'2024-12-31',account:account.id,value:100,currency:'CRC',est_liters_month:20}]);
+    await route.fulfill({response,json});
+  });
+  await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Purchase',amount:75,occurred_at:'2025-01-15T12:00:00Z'},'super');
+  await page.getByRole('button',{name:'Product history'}).click();
+  await page.locator('#monthPace summary').click();
+  await expect(page.locator('#monthPace')).toContainText('Revenue -25%');
+});

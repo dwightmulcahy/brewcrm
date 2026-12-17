@@ -74,3 +74,13 @@ test('health ignores future data, excludes missing denominators and never marks 
   assert.equal(score([-45,-35,-25,-15].map(d=>sale(d))).label,'Needs attention');
   assert.equal(score([-43,-33,-23,-13].map(d=>sale(d))).label,'Stable');
 });
+
+const historyPace=runInNewContext(src.slice(src.indexOf('function monthPace('),src.indexOf('function paceReport('))+'\nhistoricalPace');
+test('historical comparisons never use later estimates or incomplete months',()=>{
+  const deals=[{estimate_history:JSON.stringify([{day:'2026-01-16',est_liters_month:40,value:100},{day:'2026-02-01',est_liters_month:80,value:200}])}];
+  const months=new Map(['01','02','03'].map(m=>['2026-'+m,{liters:20,net:20000}]));
+  const result=historyPace(deals,months,'2026-03-22','CRC');
+  assert.equal(result.length,1);
+  assert.equal(result[0].volume.achieved,50);
+  assert.equal(result[0].revenue.achieved,200);
+});

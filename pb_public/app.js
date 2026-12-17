@@ -1699,18 +1699,34 @@ function monthPace(deals,actual,currency,day) {
     volume:actual?.unknown?null:metric(volume,actual?.liters||0)};
 }
 
+function historicalPace(deals,months,today,currency) {
+  const histories=deals.map(d=>JSON.parse(d.estimate_history||"[]").reverse());
+  const result=[];
+  for (const [month,actual] of months) {
+    if (month>=today.slice(0,7)) continue;
+    const targets=histories.map(rows=>rows.find(r=>r.day<month+"-01"));
+    if (targets.some((t,i)=>!t || t.account!==deals[i].account)) continue;
+    const {volume,revenue}=monthPace(targets,actual,currency,month+"-01");
+    if (volume || revenue) result.push({month,volume,revenue});
+  }
+  return result;
+}
 function paceReport(deals,months) {
   const day=purchaseDay(new Date().toISOString());
   const actual=months.get(day.slice(0,7));
   const {elapsed,active,mixed,revenue,volume}=monthPace(deals,actual,STATUS.currency,day);
   const metric=(label,m,format)=>m?`<p><strong>${label}</strong> · ${format(m.value)} of ${format(m.goal)} (${m.achieved.toFixed(0)}%)
     <br>Expected through today ${format(m.expected)} · remaining ${format(m.remaining)}</p>`:"";
+  const past=historicalPace(deals,months,day,STATUS.currency);
+  const delta=m=>m?(m.achieved-100).toFixed(0)+"%":"—";
   return `<details id="monthPace"><summary>Month to date · ${day.slice(0,7)} · ${(elapsed*100).toFixed(0)}% of days</summary>
     <p class="small">Current estimates for all deals except dormant and lost. Pace assumes even daily demand. Actuals use imported POS sales after refunds.</p>
     ${metric("Volume",volume,n=>n.toFixed(2)+" L")}
     ${metric("Revenue",revenue,n=>esc(STATUS.currency)+" "+(n/100).toFixed(2))}
     ${mixed?"<p>Revenue comparison unavailable across different currencies.</p>":""}
     ${actual?.unknown?"<p>Volume comparison unavailable until receipt mapping is complete.</p>":""}
+    ${past.length?`<h3>Completed months · variance from opening estimates</h3>
+      ${past.map(r=>`<p>${r.month} · Volume ${delta(r.volume)} · Revenue ${delta(r.revenue)}</p>`).join("")}`:""}
     ${active.map(d=>`<p>${esc(d.title)} · ${esc(fmtMoney(d.value,d.currency||STATUS.currency))} · ${d.est_liters_month} L</p>`).join("")}
   </details>`;
 }
@@ -1742,7 +1758,7 @@ async function productHistory(account) {
     pb.collection("product_events").getFullList({filter,sort:"-created"}),
     pb.collection("touches").getFullList({filter:filter+" && source = 'loyverse' && type = 'order'",sort:"-occurred_at",fields:"id,external_id,pos_lines,occurred_at,amount"}),
     variantLookup(),
-    pb.collection("deals").getFullList({filter,fields:"title,stage,currency,value,est_liters_month"}),
+    pb.collection("deals").getFullList({filter,fields:"account,title,stage,currency,value,est_liters_month,estimate_history"}),
   ]);
   const eligible = products.filter(p=>p.active);
   const admin = pb.authStore.record.role === "administrator";
