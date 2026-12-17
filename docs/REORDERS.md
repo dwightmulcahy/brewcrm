@@ -11,3 +11,11 @@ Resolve suppress that purchase cycle. A new positive purchase day starts
 a new cycle. Settings, dates and account status are never modified by
 these decisions. The event log records the actor, action and timestamp.
 The server rejects changed ownership, newer purchases and stale decisions.
+
+When the wholesale ledger is enabled, an outstanding delivery suppresses
+the account's next reorder suggestion until the committed units are
+delivered or cancelled. Deliveries and balances lists open quantities.
+Managers can open the ledger and see outstanding payments, uncollected
+deposits, held funds, refunds due on returned assets and overdue returns.
+Representatives receive only open quantities on their assigned accounts.
+These operational amounts are separate from imported POS revenue.

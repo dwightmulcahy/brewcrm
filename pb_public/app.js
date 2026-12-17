@@ -946,16 +946,36 @@ function contactPanel(contacts,events,account) {
     ${history.length?`<details><summary>Decision history</summary>${history.sort((a,b)=>b.at.localeCompare(a.at)).map(e=>`<p>${esc(e.at)} · <a href="#/account/${esc(e.account)}">${esc(e.account)}</a> · ${esc(e.action)} · ${esc(e.actor)}</p>`).join("")}</details>`:""}</section>`;
 }
 
+function wholesalePanel(items,customers) {
+  const names=new Map(customers.map(a=>[a.id,a.name]));
+  const rows=items.filter(r=>names.has(r.account));
+  if (!rows.length) return "";
+  const manager=["administrator","manager"].includes(pb.authStore.record.role);
+  return `<section class="panel" id="wholesaleAttention"><h2>Deliveries and balances</h2>
+    ${rows.map(r=>{
+      const detail=[r.remaining && r.remaining+" "+r.pack+" outstanding",
+        r.due && "Payment due "+fmtMoney(r.due/100,r.currency),
+        r.collect && "Deposit to collect "+fmtMoney(r.collect/100,r.currency),
+        r.held && "Deposit held "+fmtMoney(r.held/100,r.currency),
+        r.release && "Deposit to return "+fmtMoney(r.release/100,r.currency),
+        r.overdue && r.overdue+" overdue returns"].filter(Boolean);
+      return `<p><a href="#/${manager?"orders":"account"}/${r.account}">${esc(names.get(r.account))}</a> · ${esc(r.product)} · ${esc(detail.join(" · "))}</p>`;
+    }).join("")}</section>`;
+}
+
 route("sales", async () => {
   const before = await salesSnapshot();
-  const [accounts, deals, orders, decisions] = await Promise.all([
+  const [accounts, deals, orders, decisions, balances] = await Promise.all([
     pb.collection("accounts").getFullList({ sort: "name", fields: "id,name,owner,last_order_at,next_followup_at" }),
     pb.collection("deals").getFullList({ fields: "account,stage,value,currency,stage_changed_at,stage_history,next_followup_at" }),
     pb.collection("touches").getFullList({ filter: "type = 'order'", fields: "account,external_id,occurred_at,amount" }),
     api("/opportunities",{method:"POST",body:{action:"list"}}),
+    api("/v1/orders",{method:"POST",body:{kind:"attention"}}),
   ]);
   const consistent = before && before===await salesSnapshot();
-  const contacts=consistent?reorderContacts(accounts,orders,decisions,deals):[];
+  const commitments=balances.items||[];
+  const pending=new Set(commitments.filter(c=>c.remaining>0).map(c=>c.account));
+  const contacts=consistent?reorderContacts(accounts.filter(a=>!pending.has(a.id)),orders,decisions,deals):[];
   app.innerHTML = `<h1>${tr("Sales dashboard")}</h1>
     ${consistent ? "" : '<p role="alert">POS totals may be incomplete. Check <a href="#/settings">sync status</a> and reload after a successful sync.</p>'}
     <div class="sales-grid">
@@ -1011,7 +1031,7 @@ route("sales", async () => {
     });
     const due = customers.filter(a => isOverdue(a.next_followup_at) || pipeline.some(d => d.account === a.id && d.stage !== "lost" && isOverdue(d.next_followup_at)));
     const dormant = customers.filter(a => a.last_order_at && Date.now() - toDate(a.last_order_at) >= STATUS.dormant_days * 86400000);
-    view.innerHTML = `${contactPanel(contacts,decisions,id)}<section class="panel"><h2>${tr("Monthly POS sales after refunds")}</h2>${bars.join("") || tr("No POS sales in this period.")}</section>
+    view.innerHTML = `${contactPanel(contacts,decisions,id)}${wholesalePanel(commitments,customers)}<section class="panel"><h2>${tr("Monthly POS sales after refunds")}</h2>${bars.join("") || tr("No POS sales in this period.")}</section>
       <div class="sales-grid"><section class="panel"><h2>${tr("Net purchases")}</h2>${customers.filter(a => buyers.has(a.id)).map(a => `<p>${link(a)} · ${money(buyers.get(a.id))}</p>`).join("") || tr("No purchases")}</section>
       <section class="panel"><h2>${tr("Follow up today or overdue")}</h2>${due.map(link).join("<br>") || tr("Nothing due")}<h2>${tr("Dormant accounts")}</h2>${dormant.map(link).join("<br>") || tr("None")}</section>
       <section class="panel"><h2>${tr("Estimated monthly pipeline")}</h2><p>${tr("Conversion")} ${pipeline.length ? Math.round(100*wins/pipeline.length)+"%" : "—"} · ${tr("Win rate")} ${closed ? Math.round(100*wins/closed)+"%" : "—"}</p>
