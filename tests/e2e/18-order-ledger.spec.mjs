@@ -108,6 +108,16 @@ test('sales links remaining commitments to the wholesale ledger',async({api,page
   await page.locator('[data-route=sales]').click();
   const row=page.locator('#wholesaleAttention p').filter({hasText:'Outstanding delivery'});
   await expect(row).toContainText('2 sixtel outstanding');
+  const check=page.getByRole('button',{name:'Check delivery stock'});
+  await check.click();
+  const result=page.locator('#wholesaleAttention [role=status]');
+  await expect(result).toContainText('Shared pool short by');
+  await expect(result).toContainText('ask about substituting Amber');
+  await expect(result).toContainText('planned 2099-12-20 (unconfirmed)');
+  await page.route('**/api/crm/v1/wholesale',r=>r.abort());
+  await check.click();
+  await expect(result).toContainText('Supply unverified');
+  await expect(result).not.toContainText('Amber');
   await row.getByRole('link').click();
   await expect(page.getByRole('heading',{name:'Wholesale orders'})).toBeVisible();
 });

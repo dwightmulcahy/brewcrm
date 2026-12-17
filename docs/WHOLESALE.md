@@ -61,3 +61,5 @@ Duplicate, missing or unmatched allocations suppress availability. With
 an unknown count or stale POS watermark, show reservations without an
 available quantity. The result is advisory and does not reserve stock
 inside BrewForecast or write any inventory transaction.
+
+Administrators can check delivery stock on demand from Sales. Pool shortages affect every commitment drawing from that pool. No order is given priority. For non-can orders, a possible alternative must cover the full remaining quantity from another draft pool after reservations. Confirm packaging, preferences and yield manually. Batch dates are advisory. Failure clears earlier suggestions.
