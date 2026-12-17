@@ -38,3 +38,5 @@ and no new purchase of that product in any package. From the eighth day of
 the month, flag mapped volume below 70% of prorated active deal estimates.
 After at least 90 days and three typical intervals, verify that the business
 is operating before discussing a restock. These are review prompts only.
+
+The Product history window shows the proportion of comparable historical gaps ending by the selected horizon, with at least five examples. Products must appear on a majority of the last six purchase days. Quantities use the lower median on buying days per product, format and size, aggregating variants on the same day. Never add these suggestions to reserved demand.

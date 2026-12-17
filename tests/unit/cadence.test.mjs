@@ -112,3 +112,15 @@ test('decline evidence respects incomplete mappings, package substitutions and p
   assert.doesNotMatch(reasons([...prior,row(2,'unknown')]),/No ipa|Mapped volume|Below monthly/);
   assert.match(signals(prior,mappings,[],{elapsed:100,typical:20},'CRC',now).join(' '),/Reactivation/);
 });
+
+const evidence=runInNewContext(src.slice(src.indexOf('const purchaseDay ='),src.indexOf('async function variantLookup'))+src.slice(src.indexOf('function expectedOrder('),src.indexOf('function salesOverview('))+'\nreorderEvidence');
+test('reorder evidence combines same-day variants and excludes occasional formats',()=>{
+  const receipts=[0,10,20,30,40,50,60,60].map(d=>({...sale(d),pos_lines:JSON.stringify([{variant:'k',quantity:2},{variant:'can',quantity:d===20?6:0}])}));
+  const map={find:v=>({product:'ipa',pack:v,milliliters:500})};
+  const result=evidence(receipts,{elapsed:1},map,7);
+  assert.equal(result.likely.length,1);
+  assert.equal(result.likely[0].quantity,2);
+  assert.equal(result.likely[0].frequency,6);
+  assert.equal(result.order.within,0);
+  assert.equal(evidence(receipts,{elapsed:1},map,14).order.within,6);
+});
