@@ -987,6 +987,39 @@ function salesOverview(rows,contacts,id,format,consistent) {
       ${windows.join("")}</details>`:""}</section>`;
 }
 
+function backtestRows(orders,accounts,from,through,now=Date.now()) {
+  const days=new Map(),out=[];
+  for (const r of orders) {
+    if (r.amount<=0 || Date.parse(r.occurred_at)>now || !r.external_id.startsWith("loyverse:")) continue;
+    if (!days.has(r.account)) days.set(r.account,new Set());
+    days.get(r.account).add(purchaseDay(r.occurred_at));
+  }
+  for (const a of accounts) {
+    const dates=[...(days.get(a.id)||[])].sort();
+    const gaps=[],errors=[0,0,0];
+    let count=0,sum=0,previous=0;
+    for(let i=1;i<dates.length;i++) {
+      const gap=(Date.parse(dates[i])-Date.parse(dates[i-1]))/86400000;
+      if (gaps.length>=3 && (!from || dates[i]>=from) && (!through || dates[i]<=through)) {
+        const center=(gaps[Math.floor((gaps.length-1)/2)]+gaps[Math.floor(gaps.length/2)])/2;
+        [center,previous,sum/gaps.length].forEach((value,j)=>errors[j]+=Math.abs(Math.round(value)-gap));
+        count++;
+      }
+      previous=gap;
+      sum+=gap;
+      let lo=0,hi=gaps.length;
+      while (lo<hi) {
+        const mid=(lo+hi)>>1;
+        if (gaps[mid]<gap) lo=mid+1;
+        else hi=mid;
+      }
+      gaps.splice(lo,0,gap);
+    }
+    if (count) out.push([a.id,a.owner,count,...errors.map(n=>(n/count).toFixed(2))]);
+  }
+  return out;
+}
+
 function accountSignals(receipts,mappings,deals,cadence,currency,now=Date.now()) {
   const day=purchaseDay(new Date(now).toISOString());
   const current=[],previous=[];
@@ -1169,6 +1202,7 @@ route("sales", async () => {
     <div class="sales-grid">
     <label>${tr("Account filter")}<select id="customer"><option value="">${tr("All accounts")}</option>${accounts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
     <label>${tr("POS from")}<input id="since" type="date"></label><label>${tr("POS through")}<input id="until" type="date"></label>
+    ${consistent?'<button class="btn" id="accuracyCsv">Reorder accuracy CSV</button>':""}
     <button class="btn" id="salesCsv">Monthly sales CSV</button>
     <button class="btn" id="outcomeCsv">Opportunity outcomes CSV</button>
     </div><details><summary>Product volume CSV</summary>
@@ -1194,6 +1228,12 @@ route("sales", async () => {
     const {csv}=await api("/accounts/transfer",{method:"POST",body});
     downloadCsv("monthly-sales.csv",csv);
   });
+  if ($("#accuracyCsv")) $("#accuracyCsv").onclick=()=>{
+    const id=$("#customer").value,from=$("#since").value,through=$("#until").value;
+    if (from && through && from>through) return toast(tr("Choose a start date on or before the end date."));
+    const rows=backtestRows(orders,accounts.filter(a=>!id || a.id===id),from,through);
+    downloadCsv("reorder-accuracy.csv",["account_id,current_owner_id,held_out_dates,median_mae_days,last_gap_mae_days,mean_mae_days",...rows.map(r=>r.join(","))].join("\r\n"));
+  };
   const money = cents => (cents / 100).toLocaleString(locale, {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " " + esc(STATUS.currency);
   const link = a => `<a href="#/account/${a.id}">${esc(a.name)}</a>`;
   const draw = () => {
