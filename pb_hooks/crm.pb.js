@@ -264,6 +264,7 @@ onRecordUpdateRequest(e=>{
 
 routerAdd("POST", "/api/crm/sync/pos/cancel", e=>{
   const crm = require(`${__hooks}/lib/crm.js`);
+  crm.requireActive(e);
   crm.requireAdministrator(e);
   const id = e.requestInfo().body.id;
   $app.runInTransaction(tx=>{
