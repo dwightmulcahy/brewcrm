@@ -67,7 +67,9 @@ test('sales flags incomplete, unavailable or changing sync snapshots',async({pag
 
 test('overdue contact retains accepted and resolved state across dashboard visits',async({page,api})=>{
   const {account}=await api.account('Overdue cafe');
-  for(const days of [61,47,33,19]) await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Sale',external_id:'loyverse:queue'+days,amount:20,occurred_at:new Date(Date.now()-days*86400000).toISOString()},'super');
+  const product=await api.call('POST','/api/crm/products',{name:'Recurring IPA',pack:'draft',active:true,origin_kind:'brewed',crc:20,usd:1});
+  await api.call('POST','/api/crm/variant-history',{variant:'repeat-ipa',pack:'draft',milliliters:500,product:product.id,effective:'2020-01-01'});
+  for(const days of [61,47,33,19]) await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Sale',external_id:'loyverse:queue'+days,pos_lines:JSON.stringify([{variant:'repeat-ipa',quantity:4}]),amount:20,occurred_at:new Date(Date.now()-days*86400000).toISOString()},'super');
   await signInAdmin(page);
   await page.route('**/api/crm/status',async route=>{
     const response=await route.fetch(),json=await response.json();
@@ -78,6 +80,10 @@ test('overdue contact retains accepted and resolved state across dashboard visit
   const panel=page.locator('#dailyContacts');
   const item=panel.locator('article').filter({hasText:'Overdue cafe'});
   await expect(item).toContainText('5 days overdue');
+  await expect(item).toContainText('Typical purchase');
+  await expect(item).toContainText('2.0 L');
+  await page.locator('#salesOverview summary').click();
+  await expect(page.locator('#salesOverview')).toContainText('30 days ·');
   await item.getByText('Accept').click();
   await expect(item.getByText('Accept')).toBeDisabled();
   await item.getByText('Resolve').click();

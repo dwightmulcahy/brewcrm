@@ -84,3 +84,17 @@ test('historical comparisons never use later estimates or incomplete months',()=
   assert.equal(result[0].volume.achieved,50);
   assert.equal(result[0].revenue.achieved,200);
 });
+
+const orderEstimate=runInNewContext(src.slice(src.indexOf('const purchaseDay ='),src.indexOf('async function variantLookup'))+src.slice(src.indexOf('function expectedOrder('),src.indexOf('function salesOverview('))+'\nexpectedOrder');
+test('next-order medians group same-day orders and condition on observed elapsed time',()=>{
+  const data=[0,10,20,30,45,60,75,75].map(d=>({...sale(d),pos_lines:JSON.stringify([{variant:'can',quantity:2}])}));
+  const map={find:()=>({milliliters:500})};
+  const row=orderEstimate(data,{elapsed:11},map,3);
+  assert.equal(row.examples,3);
+  assert.equal(row.within,0);
+  assert.equal(row.cents,1000);
+  assert.equal(row.liters,1);
+  assert.equal(orderEstimate(data,{elapsed:11},map,4).within,3);
+  data.at(-1).pos_lines='invalid';
+  assert.equal(orderEstimate(data,{elapsed:11},map,4).liters,null);
+});

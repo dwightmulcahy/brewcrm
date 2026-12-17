@@ -19,3 +19,13 @@ Managers can open the ledger and see outstanding payments, uncollected
 deposits, held funds, refunds due on returned assets and overdue returns.
 Representatives receive only open quantities on their assigned accounts.
 These operational amounts are separate from imported POS revenue.
+
+The dashboard shows net current and prior calendar month receipts and
+distinct current-month buyers. The overlapping 7, 14 and 30 day scenarios
+count one potential purchase per eligible customer using the median of
+their last six positive purchase days. The scenarios omit pending orders,
+snoozed or closed cycles and customers more than two intervals inactive.
+A missing package mapping makes the volume partial. The historical
+one-week comparison counts gaps at least as long as the current elapsed
+time and appears only with five comparable observations. No probability
+calibration is implied. Do not add these windows together.
