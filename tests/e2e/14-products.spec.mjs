@@ -37,6 +37,8 @@ test('observed intervals distinguish overdue from upcoming purchases',async({pag
   const open=page.getByRole('button',{name:'Product history'});
   await open.click();
   await expect(dialog(page)).toContainText('5 days overdue');
+  await page.locator('#customerHealth summary').click();
+  await expect(page.locator('#customerHealth')).toContainText('Recency');
   await page.keyboard.press('Escape');
   await add(5);
   await open.click();

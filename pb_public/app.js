@@ -1594,6 +1594,45 @@ function observedPurchases(receipts,mappings,now=Date.now()) {
   return {windows,months,preferences:[...preferences.values()].sort((a,b)=>b.receipts.size-a.receipts.size||b.liters-a.liters)};
 }
 
+function customerHealth(receipts,cadence,config,now=Date.now()) {
+  if (!cadence) return null;
+  const weights=String(config).split(",").map(Number);
+  const [recency,orders,revenue]=weights.length===3 && weights.every(n=>Number.isFinite(n)&&n>=0&&n<=100) && weights.some(Boolean)
+    ? weights : [50,25,25];
+  const current={orders:0,net:0},prior={orders:0,net:0};
+  const today=Date.parse(purchaseDay(new Date(now).toISOString()));
+  for (const r of receipts) {
+    const age=(today-Date.parse(purchaseDay(r.occurred_at)))/86400000;
+    if (Date.parse(r.occurred_at)>now || age>=180) continue;
+    const row=age<90?current:prior;
+    row.orders+=Number(r.amount>0);
+    row.net+=Math.round(r.amount*100);
+  }
+  const factors=[];
+  const add=(name,value,weight)=>{if(weight) factors.push({name,value,weight});};
+  const late=cadence.elapsed/cadence.typical;
+  add("Recency",Math.min(100,Math.max(0,130-50*late)),recency);
+  for (const [key,name,weight] of [["orders","Frequency",orders],["net","Net revenue",revenue]]) {
+    if (prior[key]>0) add(name,Math.max(0,Math.min(100,75*current[key]/prior[key])),weight);
+  }
+  if (!factors.length) return null;
+  const sum=factors.reduce((n,f)=>n+f.weight,0);
+  const score=Math.round(factors.reduce((n,f)=>n+f.value*f.weight,0)/sum);
+  const growing=prior.net>0 && current.net>1.15*prior.net && current.orders>=prior.orders;
+  const label=late>=3 && cadence.elapsed>=90?"Dormant":score<35?"At risk":score<60?"Needs attention":
+    score>=80 && growing?"Growing":score>=75?"Healthy":"Stable";
+  return {score,label,factors,confidence:cadence.confidence,date:purchaseDay(new Date(now).toISOString())};
+}
+
+function healthReport(health) {
+  if (!health) return '<p class="small">Customer health · Insufficient data</p>';
+  return `<details id="customerHealth"><summary>Customer health · ${health.label} · ${health.score}/100</summary>
+    <p>${health.date} · ${health.confidence} confidence · Observed POS activity only</p>
+    <p>Recency compares days since purchase with the typical interval. Frequency and net revenue compare the last 90 days with the preceding 90 days.</p>
+    ${health.factors.map(f=>`<p>${f.name} · ${Math.round(f.value)}/100 · weight ${f.weight}</p>`).join("")}
+    <p class="small">Check seasonality, closures and open orders before acting. Manual status stays unchanged.</p></details>`;
+}
+
 function monthPace(deals,actual,currency,day) {
   const [year,month,date]=day.split("-").map(Number);
   const elapsed=date/new Date(Date.UTC(year,month,0)).getUTCDate();
@@ -1671,6 +1710,7 @@ async function productHistory(account) {
   const cadence = purchaseCadence(receipts);
   const dlg = openDialog(`<h2>${tr("Product history")}</h2>
     ${consistent?"":'<p role="alert">Sync incomplete or unverified. Treat purchase estimates as provisional.</p>'}
+    ${healthReport(customerHealth(receipts,cadence,STATUS.health_weights))}
     ${purchaseReport(receipts,mappings,deals)}
     <section aria-label="Purchase frequency"><h3>Observed POS purchases</h3>
     ${cadence ? `<p>Typical interval ${cadence.typical} days · last purchase ${cadence.elapsed} days ago · ${cadence.confidence} confidence</p>

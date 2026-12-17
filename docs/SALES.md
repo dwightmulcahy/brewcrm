@@ -23,3 +23,18 @@ Managers and administrators can export all accounts. Representatives
 can export their own accounts only. The owner is the current assignee,
 not a historical commission attribution. Each row is one customer-month.
 Refunds are positive deductions and net revenue may be negative.
+
+### Customer health
+
+Product history shows a descriptive score once four purchase days exist.
+Set CRM_HEALTH_WEIGHTS to three comma-separated relative weights from 0
+through 100 for recency, order frequency and net revenue. Invalid settings
+or all zeroes use 50,25,25. Recency scores 130 minus 50 times the number
+of typical intervals elapsed. Frequency and revenue score 75 times the
+ratio of recent to preceding 90-day totals. Scores are clipped to 0–100.
+Missing or nonpositive baselines and zero weights drop out of the weighted
+average. Below 35 is at risk, below 60 needs attention, below 75 is stable.
+Higher results are healthy, or growing at 80 or above with over 15% net
+growth and no frequency decline. Three missed intervals and 90 days of
+inactivity indicate dormancy. No account status is written. This is a
+heuristic, not a calibrated churn probability.

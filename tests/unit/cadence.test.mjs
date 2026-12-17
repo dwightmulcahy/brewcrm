@@ -59,3 +59,18 @@ test('calendar pace respects leap years, missing mappings, overachievement and c
   assert.equal(mixed.volume,null);
   assert.equal(pace([],null,'CRC','2026-01-01').volume,null);
 });
+
+const health=runInNewContext(src.slice(src.indexOf('const purchaseDay ='),src.indexOf('async function variantLookup'))+src.slice(src.indexOf('function customerHealth('),src.indexOf('function healthReport('))+'\ncustomerHealth');
+test('health ignores future data, excludes missing denominators and never marks sparse accounts lost',()=>{
+  const score=(rows,config)=>health(rows,predict(rows,start),config,start);
+  assert.equal(score([sale(-1)]),null);
+  const recent=[-21,-14,-7,0].map(d=>sale(d));
+  assert.equal(score(recent,'0,50,50'),null);
+  assert.equal(score(recent,'bad').label,'Healthy');
+  const growing=[...recent,sale(-91),sale(-95),sale(-181),sale(1,-5000)];
+  assert.equal(score(growing,'0,0,50').label,'Growing');
+  assert.equal(score([...growing,sale(-2,-100)],'0,0,50').label,'At risk');
+  assert.equal(score([-150,-140,-130,-120].map(d=>sale(d))).label,'Dormant');
+  assert.equal(score([-45,-35,-25,-15].map(d=>sale(d))).label,'Needs attention');
+  assert.equal(score([-43,-33,-23,-13].map(d=>sale(d))).label,'Stable');
+});
