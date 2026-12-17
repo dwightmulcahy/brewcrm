@@ -959,12 +959,42 @@ function salesOverview(rows,contacts,id,format,consistent) {
       ${windows.join("")}</details>`:""}</section>`;
 }
 
+function accountSignals(receipts,mappings,deals,cadence,currency,now=Date.now()) {
+  const day=purchaseDay(new Date(now).toISOString());
+  const current=[],previous=[];
+  for (const r of receipts) {
+    const age=(Date.parse(day)-Date.parse(purchaseDay(r.occurred_at)))/86400000;
+    if (age>=0 && age<180 && Date.parse(r.occurred_at)<=now) (age<90?current:previous).push(r);
+  }
+  const recent=observedPurchases(current,mappings,now),past=observedPurchases(previous,mappings,now);
+  const a=recent.windows.at(-1),b=past.windows.at(-1);
+  const reasons=[];
+  if (cadence.elapsed>=90 && cadence.elapsed>=3*cadence.typical)
+    reasons.push("Reactivation · confirm the business is open before proposing a restock.");
+  if (b.orders>=3 && a.orders<=0.7*b.orders)
+    reasons.push("Frequency fell from "+b.orders+" to "+a.orders+" orders over consecutive 90-day periods. Ask about ordering frequency.");
+  if (b.liters>0 && !b.unknown && !a.unknown && a.liters<=0.7*b.liters)
+    reasons.push("Mapped volume fell from "+b.liters.toFixed(1)+" to "+a.liters.toFixed(1)+" L over consecutive 90-day periods. Review package size.");
+  const targets=monthPace(deals,recent.months.get(day.slice(0,7)),currency,day);
+  if (Number(day.slice(-2))>=8 && targets.volume && targets.volume.value<targets.volume.expected*0.7)
+    reasons.push("Below monthly pace · "+targets.volume.value.toFixed(1)+" L versus "+targets.volume.expected.toFixed(1)+" L expected. Review the estimate.");
+  if (a.orders && !a.unknown && !b.unknown) {
+    const dropped=past.preferences.find(p=>p.receipts.size>=2 && !recent.preferences.some(r=>r.product===p.product && r.receipts.size));
+    if (dropped) reasons.push("No "+dropped.name+" in the last 90 days after "+dropped.receipts.size+" receipts. Ask about substitutions.");
+  }
+  return reasons;
+}
+
 function reorderContacts(accounts,orders,events,deals,mappings) {
   const user=pb.authStore.record;
   const manager=["administrator","manager"].includes(user.role);
-  const byAccount=new Map(),latest=new Map();
+  const byAccount=new Map(),latest=new Map(),terms=new Map();
+  for(const d of deals){
+    if (!terms.has(d.account)) terms.set(d.account,[]);
+    terms.get(d.account).push(d);
+  }
   for (const r of orders) {
-    if (!r.external_id.startsWith("loyverse:") || r.amount<=0 || Date.parse(r.occurred_at)>Date.now()) continue;
+    if (!r.external_id.startsWith("loyverse:") || Date.parse(r.occurred_at)>Date.now()) continue;
     if (!byAccount.has(r.account)) byAccount.set(r.account,[]);
     byAccount.get(r.account).push(r);
   }
@@ -977,25 +1007,29 @@ function reorderContacts(accounts,orders,events,deals,mappings) {
   const contacts=[];
   for (const a of accounts) {
     if ((!manager && a.owner!==user.id) || inactive.has(a.id)) continue;
-    const receipts=byAccount.get(a.id)||[],p=purchaseCadence(receipts);
+    const all=byAccount.get(a.id)||[],receipts=all.filter(r=>r.amount>0),p=purchaseCadence(receipts);
     if (!p || p.typical-p.elapsed>30) continue;
     const cycle="reorder:"+receipts.map(r=>purchaseDay(r.occurred_at)).sort().at(-1);
     const last=latest.get(a.id+":"+cycle);
     if (last && (["resolve","dismiss"].includes(last.action) || last.until>Date.now())) continue;
-    contacts.push({a,p,cycle,last,order:expectedOrder(receipts,p,mappings,7)});
+    const reasons=accountSignals(all,mappings,terms.get(a.id)||[],p,STATUS.currency);
+    const health=customerHealth(all,p,STATUS.health_weights);
+    contacts.push({a,p,cycle,last,reasons,health,order:expectedOrder(receipts,p,mappings,7)});
   }
   return contacts.sort((x,y)=>y.p.overdue-x.p.overdue || x.p.expected.localeCompare(y.p.expected));
 }
 
 function contactPanel(contacts,events,account) {
-  const items=contacts.filter(c=>(!account || c.a.id===account) && c.p.typical-c.p.elapsed<=7);
+  const items=contacts.filter(c=>(!account || c.a.id===account) && (c.reasons.length || c.p.typical-c.p.elapsed<=7));
   const history=events.filter(e=>!account || e.account===account);
   if (!items.length && !history.length) return "";
   return `<section class="panel" id="dailyContacts"><h2>Reorder follow-ups</h2>
     <p class="small">Current recommendations use all imported sales. Check supply and open orders before contacting.</p>
-    ${items.map(({a,p,cycle,last,order})=>`<article class="item"><div><a href="#/account/${a.id}">${esc(a.name)}</a>
+    ${items.map(({a,p,cycle,last,order,reasons,health})=>`<article class="item"><div><a href="#/account/${a.id}">${esc(a.name)}</a>
       <p>${p.overdue?"High priority · "+p.overdue+" days overdue":"Upcoming · "+p.expected} · ${p.confidence} confidence</p>
       <p>Last purchase ${p.elapsed} days ago · typical interval ${p.typical} days. Confirm the next order.</p>
+      <p>Follow up ${p.overdue||reasons.length?"today":p.expected} · ${a.owner===pb.authStore.record.id?"Assigned to you":esc(a.owner||"Unassigned")} · ${esc(health?.label||"Insufficient data")}</p>
+      ${reasons.map(reason=>`<p>${esc(reason)}</p>`).join("")}
       <p>Typical purchase · ${esc(fmtMoney(order.cents/100))}${order.liters===null?"":" · "+order.liters.toFixed(1)+" L"}
       ${order.examples>=5?" · "+order.within+" of "+order.examples+" comparable intervals ended within the next week":""}</p>
       <div class="toolbar">${[["accept","Accept"],["snooze","Snooze 7 days"],["dismiss","Dismiss"],["resolve","Resolve"]].map(([action,label])=>
@@ -1024,7 +1058,7 @@ route("sales", async () => {
   const before = await salesSnapshot();
   const [accounts, deals, orders, decisions, balances, mappings] = await Promise.all([
     pb.collection("accounts").getFullList({ sort: "name", fields: "id,name,owner,last_order_at,next_followup_at" }),
-    pb.collection("deals").getFullList({ fields: "account,stage,value,currency,stage_changed_at,stage_history,next_followup_at" }),
+    pb.collection("deals").getFullList({ fields: "account,stage,value,currency,est_liters_month,stage_changed_at,stage_history,next_followup_at" }),
     pb.collection("touches").getFullList({ filter: "type = 'order'", fields: "id,account,external_id,occurred_at,amount,pos_lines" }),
     api("/opportunities",{method:"POST",body:{action:"list"}}),
     api("/v1/orders",{method:"POST",body:{kind:"attention"}}),
@@ -1711,7 +1745,7 @@ function observedPurchases(receipts,mappings,now=Date.now()) {
       const volume=mapping.milliliters*line.quantity/1000;
       liters+=volume;
       const key=JSON.stringify([mapping.product,mapping.pack]);
-      const pref=preferences.get(key)||{name:mapping.product_name,pack:mapping.pack,liters:0,receipts:new Set()};
+      const pref=preferences.get(key)||{product:mapping.product,name:mapping.product_name,pack:mapping.pack,liters:0,receipts:new Set()};
       pref.liters+=volume;
       if (volume>0) pref.receipts.add(r.id);
       preferences.set(key,pref);
