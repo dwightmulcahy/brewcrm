@@ -1,6 +1,6 @@
 # Sales dashboard
 
-Choose an account to see its monthly trend. Inclusive dates use the browser
+Choose an account to see its monthly trend. Inclusive dates use the Costa Rica
 timezone and apply only to POS purchases. Signed Loyverse order amounts
 are summed in hundredths of the configured currency. Refunds reduce net
 sales. Only positive receipts count as orders. No currency conversion occurs.
@@ -17,3 +17,9 @@ stage and its entry/exit times on the same deal. Completed visits show
 mean duration per stage, excluding unknown starts. Repeated visits count
 separately. Removing a deal also removes its history. No older transitions
 are inferred. The server replaces any client-supplied history or timestamp.
+
+Monthly sales CSV uses the selected account and inclusive date range.
+Managers and administrators can export all accounts. Representatives
+can export their own accounts only. The owner is the current assignee,
+not a historical commission attribution. Each row is one customer-month.
+Refunds are positive deductions and net revenue may be negative.

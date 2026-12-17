@@ -14,6 +14,13 @@ test('mobile sales reconcile signed receipts and separate current pipeline', asy
   await expect(metrics).toContainText('500.00');
   await expect(metrics.locator('a').first()).toHaveAttribute('href', '#/account/' + account.id);
   expect(await metrics.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+  const download=page.waitForEvent('download');
+  await page.locator('#salesCsv').click();
+  const file=await download;
+  expect(file.suggestedFilename()).toBe('monthly-sales.csv');
+  const csv=await (await import('node:fs/promises')).readFile(await file.path(),'utf8');
+  expect(csv).toContain('Dashboard fixture');
+  expect(csv).toContain(',1,100.00,25.00,75.00');
   await page.getByLabel('POS from').fill('2025-02-01');
   await expect(metrics).toContainText('No POS sales');
   await page.getByLabel('POS through').fill('2025-01-01');
