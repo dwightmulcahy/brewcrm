@@ -45,11 +45,11 @@ test('sales flags incomplete, unavailable or changing sync snapshots',async({pag
   await page.route('**/api/crm/status',async route=>{
     if(mode==='offline') return route.abort();
     const response=await route.fetch(),json=await response.json();
-    json.pos={last_sync:100,job:{id:String(version),state:mode==='failed'?'failed':'complete'}};
+    json.pos={pendingGlobal:mode==='pending',last_sync:100,job:{id:String(version),state:mode==='failed'?'failed':'complete'}};
     if(mode==='changing') version++;
     await route.fulfill({response,json});
   });
-  for(mode of ['complete','failed','changing','offline']){
+  for(mode of ['complete','pending','failed','changing','offline']){
     await page.locator('[data-route=sales]').click();
     await expect(page.locator('#customer')).toBeVisible();
     await expect(page.getByText(/POS totals may be incomplete/)).toHaveCount(mode==='complete'?0:1);

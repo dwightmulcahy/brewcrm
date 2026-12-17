@@ -150,6 +150,13 @@ function loyverseSync(options={}) {
     return scan(job);
   } catch (err) {
     job.state = "failed";
+    // Only persist fixed guidance, never provider payloads or exception details.
+    const message = String(err.message || err);
+    job.guidance = /401|402/.test(message) ? "Check Loyverse credentials and integration subscription."
+      : /rate limit/.test(message) ? "Wait several minutes before retrying."
+      : /receipt amount|receipt number|identity conflict/.test(message) ? "Check the first rejected receipt on the next page before retrying."
+      : /duplicate|Ownership/i.test(message) ? "Review customer links before retrying."
+      : "Check connectivity and retry the same operation.";
     job.finished = Date.now();
     $app.runInTransaction(db=>lease(db,job,false));
     throw err;

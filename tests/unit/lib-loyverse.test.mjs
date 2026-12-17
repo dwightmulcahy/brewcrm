@@ -332,3 +332,15 @@ test('interrupted reconciliation survives an account refresh and resumes with th
   crm.loyverseSync();
   assert.ok(starts[3]>starts[0]);
 });
+
+test('failed jobs report bounded remediation without provider data',()=>{
+  for(const [status,pattern] of [[401,/credentials/],[429,/Wait/],[503,/connectivity/]]){
+    const rt=createRuntime({env,routes:[{match:/receipts/,reply:()=>({status,body:'private-payload'})}]});
+    save(rt,'accounts',{pos_customer_id:'A'});
+    const crm=rt.lib();
+    assert.throws(()=>crm.loyverseSync());
+    const job=crm.kvGet('loyverse:job');
+    assert.match(job.guidance,pattern);
+    assert.doesNotMatch(JSON.stringify(job),/private-payload/);
+  }
+});
