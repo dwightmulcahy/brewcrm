@@ -130,6 +130,7 @@ function lease(db, job, acquire) {
   const key = "loyverse:job";
   const existing = db.findRecordsByFilter("kv","key = {:key}","",1,0,{key})[0];
   const prev = existing ? JSON.parse(existing.getString("value")) : {};
+  if (!acquire && prev.id===job.id && prev.state==="cancelled") throw new BadRequestError("Loyverse sync cancelled");
   if (acquire ? prev.state==="running" && prev.expires>Date.now() : prev.id!==job.id) {
     throw new BadRequestError("Another Loyverse sync owns the lease");
   }

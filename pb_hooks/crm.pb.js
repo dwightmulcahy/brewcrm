@@ -262,6 +262,20 @@ onRecordUpdateRequest(e=>{
   e.next();
 }, "accounts");
 
+routerAdd("POST", "/api/crm/sync/pos/cancel", e=>{
+  const crm = require(`${__hooks}/lib/crm.js`);
+  crm.requireActive(e);
+  crm.requireAdministrator(e);
+  const id = e.requestInfo().body.id;
+  $app.runInTransaction(tx=>{
+    const row = tx.findRecordsByFilter("kv","key = {:key}","",1,0,{key:"loyverse:job"})[0];
+    const job = row && JSON.parse(row.getString("value"));
+    if (!id || !job || job.id!==id || job.state!=="running") throw new BadRequestError("Refresh sync status first");
+    crm.kvSet("loyverse:job",{...job,state:"cancelled",finished:Date.now(),cancelledBy:e.auth.id},tx);
+  });
+  return e.json(200,{cancelled:true});
+}, $apis.requireAuth());
+
 routerAdd("POST", "/api/crm/sync/pos", (e) => {
   const crm = require(`${__hooks}/lib/crm.js`);
   crm.requireActive(e);
