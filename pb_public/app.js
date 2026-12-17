@@ -1444,15 +1444,66 @@ route("accounts", async (_, qs) => {
 });
 
 // ---------------------------------------------------------------- account detail
+const formats = {draft:"Draft",can12:"12 oz can",can16:"16 oz can",sixtel:"Sixtel",half:"Half barrel",custom:"Custom",nonbeer:"Non-beer",excluded:"Excluded"};
+const purchaseDay = timestamp=>new Date(Date.parse(timestamp)-21600000).toISOString().slice(0,10);
+async function variantLookup() {
+  const history = await pb.collection("variant_history").getFullList({sort:"-effective"});
+  const index = new Map();
+  for (const row of history) {
+    if (!index.has(row.variant)) index.set(row.variant,[]);
+    index.get(row.variant).push(row);
+  }
+  return {history,find:(variant,day)=>index.get(variant)?.find(m=>m.effective<=day)};
+}
+
+async function reviewVariants(products) {
+  const {history,find}=await variantLookup();
+  const missing=new Map();
+  let result;
+  for (let page=1; !result || page<=result.totalPages; page++) {
+    result=await pb.collection("touches").getList(page,250,{filter:"source = 'loyverse' && type = 'order' && pos_lines != ''",fields:"occurred_at,pos_lines",sort:"occurred_at,id"});
+    for (const receipt of result.items) {
+      const day=purchaseDay(receipt.occurred_at);
+      const lines=JSON.parse(receipt.pos_lines);
+      for (const line of lines) {
+        if (line.variant && !find(line.variant,day) && !missing.has(line.variant))
+          missing.set(line.variant,{variant:line.variant,effective:day,name:line.name});
+      }
+    }
+  }
+  const rows=[...missing.values(),...history];
+  app.innerHTML=`<div class="page-head"><h1>POS package history</h1><button id="backCatalog">Products</button></div>
+    <p>Effective dates use Costa Rica time. Only receipts with a variant ID can be mapped.</p>
+    <button id="newMapping">Add effective date</button><h2>Unmapped variants · ${missing.size}</h2>
+    ${rows.map((r,i)=>`${i===missing.size?"<h2>Saved mappings</h2>":""}
+    <div class="panel"><strong>${esc(r.variant)}</strong> · ${esc(r.name||r.product_name)} · ${esc(r.effective)} · ${esc(formats[r.pack]||"Unmapped")}
+    <button data-map="${i}">${r.id?"Correct":"Map"}</button></div>`).join("")}`;
+  $("#backCatalog").onclick=render;
+  const edit=r=>openDialog(`<form class="form"><h2>Map variant</h2>
+    <label>Variant ID<input required name="variant" value="${esc(r.variant)}" ${r.id?"readonly":""}></label>
+    <label>Effective from<input type="date" required name="effective" value="${esc(r.effective)}" ${r.id?"readonly":""}></label>
+    <label>Catalog product<select name="product">${options([["","None"],...products.map(p=>[p.id,p.name])],r.product)}</select></label>
+    <label>Sales format<select name="pack">${options(Object.entries(formats),r.pack)}</select></label>
+    <label>Milliliters for draft or custom<input name="milliliters" type="number" step="any" value="${esc(r.milliliters)}"></label>
+    <button type="button" data-close>Cancel</button><button type="submit">Save mapping</button></form>`,async data=>{
+      await api("/variant-history",{method:"POST",body:{...data,id:r.id,updated:r.updated}});
+      await reviewVariants(products);
+    });
+  $("#newMapping").onclick=()=>edit({});
+  for(const button of $$("[data-map]")) button.onclick=()=>edit(rows[button.dataset.map]);
+}
+
 route("products", async () => {
   const products = await pb.collection("products").getFullList({sort:"name"});
   const manage = ["manager","administrator"].includes(pb.authStore.record.role);
   app.innerHTML = `<div class="page-head"><h1>${tr("Products")}</h1>
+    ${pb.authStore.record.role==="administrator" ? '<button id="variantReview">POS mappings</button>' : ""}
     ${manage ? `<button class="btn" id="addProduct">${tr("Add product")}</button>` : ""}</div>
     <div class="sales-grid">${products.map(p => `<section class="panel"><h2>${esc(p.name)}</h2>
       <p>${esc(tr(p.pack))} · ${esc(tr(p.origin_kind))} · ${p.active ? tr("Active") : tr("Inactive")}</p>
       <p>CRC ${(p.crc_minor/100).toFixed(2)} · USD ${(p.usd_minor/100).toFixed(2)}</p>
       ${manage ? `<button class="btn" data-product="${p.id}">${tr("Edit")}</button>` : ""}</section>`).join("")}</div>`;
+  if ($("#variantReview")) $("#variantReview").onclick=()=>busy($("#variantReview"),()=>reviewVariants(products));
   const edit = p => openDialog(`<form class="form">
     <label>${tr("Name")}<input required name="name" value="${esc(p.name)}"></label>
     <label>${tr("Package")}<select name="pack">${options(["draft","sixtel","can"].map(v=>[v,tr(v)]),p.pack)}</select></label>
@@ -1495,10 +1546,11 @@ function purchaseCadence(receipts,now=Date.now()) {
 
 async function productHistory(account) {
   const filter = pb.filter("account = {:account}",{account});
-  const [products, events, receipts] = await Promise.all([
+  const [products, events, receipts, mappings] = await Promise.all([
     pb.collection("products").getFullList({sort:"name"}),
     pb.collection("product_events").getFullList({filter,sort:"-created"}),
     pb.collection("touches").getFullList({filter:filter+" && source = 'loyverse' && type = 'order'",sort:"-occurred_at",fields:"pos_lines,occurred_at,amount"}),
+    variantLookup(),
   ]);
   const eligible = products.filter(p=>p.active);
   const admin = pb.authStore.record.role === "administrator";
@@ -1507,8 +1559,10 @@ async function productHistory(account) {
     let lines;
     try { lines = JSON.parse(r.pos_lines); } catch (_) { return []; }
     return Array.isArray(lines) ? lines.filter(Boolean).map(line=>{
-      const product = products.find(p=>p.variant_key && p.variant_key===line.variant);
-      return `<p>${esc(fmtDate(r.occurred_at))} · ${esc(line.quantity)} × ${esc(line.name)} · ${esc(line.currency)} ${esc(line.unit ?? "—")} ${esc(product?.pack)}</p>`;
+      const mapped=mappings.find(line.variant,purchaseDay(r.occurred_at));
+      const format=mapped ? formats[mapped.pack] : "Unmapped";
+      const liters=mapped?.milliliters && Number.isFinite(line.quantity) ? " · "+(mapped.milliliters*line.quantity/1000).toFixed(3)+" L" : "";
+      return `<p>${esc(fmtDate(r.occurred_at))} · ${esc(line.quantity)} × ${esc(line.name)} · ${esc(line.currency)} ${esc(line.unit ?? "—")} ${esc(format+liters)}</p>`;
     }) : [];
   });
   const cadence = purchaseCadence(receipts);

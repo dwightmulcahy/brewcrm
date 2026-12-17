@@ -162,3 +162,16 @@ test('quarantines duplicate claims before uniqueness, restores unresolved claims
   assert.match(sql[1],/pos_customer_id=pos_pending/);
   assert.equal(accounts.fields.getByName('pos_pending'),undefined);
 });
+
+test('dated variants require authenticated reads and cannot be dropped with data',()=>{
+  const app=makeApp(), migration=loadMigration('1731500000_variant_history.js');
+  migration.up(app);
+  const c=app.cols.get('variant_history');
+  assert.match(c.listRule,/must_change_password/);
+  assert.deepEqual(rules(c).slice(2),[null,null,null]);
+  app.countRecords=()=>1;
+  assert.throws(()=>migration.down(app),/Export/);
+  app.countRecords=()=>0;
+  migration.down(app);
+  assert.ok(!app.cols.has('variant_history'));
+});

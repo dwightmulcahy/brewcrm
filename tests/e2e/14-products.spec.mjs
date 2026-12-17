@@ -43,3 +43,41 @@ test('observed intervals distinguish overdue from upcoming purchases',async({pag
   await expect(dialog(page)).toContainText('Typical interval 14 days');
   await expect(dialog(page)).not.toContainText('overdue');
 });
+
+test('effective mappings preserve signed volume and stop flagging exclusions',async({page,api})=>{
+  const {account}=await api.account('Package history');
+  const product=await api.call('POST','/api/collections/products/records',{name:'Pale Ale',origin_kind:'brewed',pack:'can',active:true},'super');
+  for(const [date,quantity] of [['2026-06-01',-2],['2026-09-01',3]]) await api.call('POST','/api/collections/touches/records',{
+    account:account.id,type:'order',source:'loyverse',summary:'Sale',occurred_at:date+'T12:00:00Z',
+    pos_lines:JSON.stringify([{variant:'seasonal-can',quantity,name:'Pale'},{variant:'snack',quantity:1,name:'Snack'}])
+  },'super');
+  await signInAdmin(page);
+  await page.locator('[data-route=products]').click();
+  await page.getByText('POS mappings').click();
+  const row=id=>page.locator('.panel').filter({hasText:id});
+  const dlg=dialog(page);
+  const save=async pack=>{
+    await dlg.getByLabel('Sales format').selectOption(pack);
+    await dlg.getByText('Save mapping').click();
+    await expect(dlg).toHaveCount(0);
+  };
+  await row('snack').getByText('Map',{exact:true}).click();
+  await save('excluded');
+  await expect(row('snack')).toHaveCount(1);
+  await row('seasonal-can').getByText('Map',{exact:true}).click();
+  await dlg.getByLabel('Catalog product').selectOption(product.id);
+  await save('can16');
+  await page.getByText('Add effective date').click();
+  await dlg.getByLabel('Variant ID').fill('seasonal-can');
+  await dlg.getByLabel('Effective from').fill('2026-07-01');
+  await dlg.getByLabel('Catalog product').selectOption(product.id);
+  await save('can12');
+  await row('snack').getByText('Correct').click();
+  await save('nonbeer');
+  await expect(row('snack')).toContainText('Non-beer');
+  await page.locator('#backCatalog').click();
+  await page.goto('/#/account/'+account.id);
+  await page.getByRole('button',{name:'Product history'}).click();
+  await expect(dlg).toContainText('16 oz can · -0.946 L');
+  await expect(dlg).toContainText('12 oz can · 1.065 L');
+});
