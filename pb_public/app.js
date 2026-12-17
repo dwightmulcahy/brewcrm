@@ -1113,7 +1113,19 @@ route("sales", async () => {
     <label>${tr("Account filter")}<select id="customer"><option value="">${tr("All accounts")}</option>${accounts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
     <label>${tr("POS from")}<input id="since" type="date"></label><label>${tr("POS through")}<input id="until" type="date"></label>
     <button class="btn" id="salesCsv">Monthly sales CSV</button>
-    </div><div id="metrics" aria-live="polite"></div>`;
+    </div><details><summary>Product volume CSV</summary>
+      <p>Uses the account and date filters above. Unclassified receipts may include wholesale sales.</p>
+      <label>Current owner ID<input id="volumeOwner"></label>
+      <label>Mapped beer<select id="volumeProduct"><option value="">All products</option>${options([...new Map(mappings.history.filter(m=>m.product).map(m=>[m.product,m.product_name]))])}</select></label>
+      <label>Package filter<select id="volumePack"><option value="">All formats</option>${options(Object.entries(formats).filter(([k])=>!["excluded","nonbeer"].includes(k)))}</select></label>
+      <label>Receipt channel<select id="volumeChannel"><option value="">All receipts</option><option value="wholesale-linked">Wholesale-linked</option><option value="unclassified">Unclassified</option></select></label>
+      <button class="btn" id="volumeCsv">Export volume</button></details><div id="metrics" aria-live="polite"></div>`;
+  $("#volumeCsv").onclick=()=>busy($("#volumeCsv"),async()=>{
+    const body={action:"sales-export",report:"volume",account:$("#customer").value,from:$("#since").value,through:$("#until").value,
+      salesperson:$("#volumeOwner").value.trim(),product:$("#volumeProduct").value,pack:$("#volumePack").value,channel:$("#volumeChannel").value};
+    const {csv}=await api("/accounts/transfer",{method:"POST",body});
+    downloadCsv("product-volume.csv",csv);
+  });
   $("#salesCsv").onclick=()=>busy($("#salesCsv"),async()=>{
     const body={action:"sales-export",account:$("#customer").value,from:$("#since").value,through:$("#until").value};
     const {csv}=await api("/accounts/transfer",{method:"POST",body});

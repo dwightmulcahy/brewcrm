@@ -50,7 +50,7 @@ test('effective mappings preserve signed volume and stop flagging exclusions',as
   const {account}=await api.account('Package history');
   const product=await api.call('POST','/api/collections/products/records',{name:'Pale Ale',origin_kind:'brewed',pack:'can',active:true},'super');
   for(const [date,quantity] of [['2026-06-01',-2],['2026-09-01',3]]) await api.call('POST','/api/collections/touches/records',{
-    account:account.id,type:'order',source:'loyverse',summary:'Sale',occurred_at:date+'T12:00:00Z',
+    account:account.id,type:'order',source:'loyverse',summary:'Sale',external_id:'loyverse:history'+date,occurred_at:date+'T12:00:00Z',
     pos_lines:JSON.stringify([{variant:'seasonal-can',quantity,name:'Pale'},{variant:'snack',quantity:1,name:'Snack'}])
   },'super');
   await signInAdmin(page);
@@ -82,6 +82,19 @@ test('effective mappings preserve signed volume and stop flagging exclusions',as
   await page.getByRole('button',{name:'Product history'}).click();
   await expect(dlg).toContainText('16 oz can · -0.946 L');
   await expect(dlg).toContainText('12 oz can · 1.065 L');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-route=sales]').click();
+  await page.getByText('Product volume CSV').click();
+  await page.getByLabel('Mapped beer').selectOption(product.id);
+  await page.getByLabel('Package filter').selectOption('can12');
+  await page.getByLabel('Receipt channel').selectOption('unclassified');
+  const pending=page.waitForEvent('download');
+  await page.getByText('Export volume').click();
+  const file=await pending;
+  const csv=await (await import('node:fs/promises')).readFile(await file.path(),'utf8');
+  expect(csv).toContain('Pale Ale');
+  expect(csv).toContain(',3,1.065,0');
+  expect(csv).not.toContain('can16');
 });
 
 test('mobile account net revenue drills down to signed POS receipts',async({page,api})=>{

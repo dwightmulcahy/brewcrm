@@ -22,3 +22,5 @@ Confirm the survivor carefully. Its populated fields win, notes are joined,
 and conflicting POS or Places IDs block deletion. Contacts, deals, activity,
 product events and lead references move together. Back up first. Use the
 Loyverse search to review name and phone suggestions marked with a check.
+
+Product volume CSV uses effective mappings on the Costa Rican sale date. Quantities are signed. Unknown lines are counted separately and excluded from known volume. Exclusions and non-beer items are omitted. Channel describes the entire receipt. Wholesale-linked requires a current matching delivery or refund for the account after corrections. Unclassified includes possible wholesale sales. No receipt revenue is allocated across products. Filters use current ownership.
