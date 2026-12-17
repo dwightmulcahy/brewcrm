@@ -53,3 +53,13 @@ provider data before validating the preview. CRM matches and exclusions
 are recalculated from live records. Without an encryption key the directory
 reads directly from Loyverse. Hourly cleanup removes expired snapshots.
 Protect backups as they can retain prior encrypted snapshots.
+
+### Full reconciliation
+
+Administrators can choose Reconcile all available history in Settings.
+This requests receipts updated since 1970-01-01 UTC independently of the
+usual lookback. The provider can still restrict retention. A rejected
+request fails without advancing the success watermark. A retry of an
+interrupted global scan retains its original boundary. Only explicit
+cancellations and corrections remove or move existing records. Missing
+receipts are never treated as proof of cancellation.
