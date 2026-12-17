@@ -40,3 +40,5 @@ After at least 90 days and three typical intervals, verify that the business
 is operating before discussing a restock. These are review prompts only.
 
 The Product history window shows the proportion of comparable historical gaps ending by the selected horizon, with at least five examples. Products must appear on a majority of the last six purchase days. Quantities use the lower median on buying days per product, format and size, aggregating variants on the same day. Never add these suggestions to reserved demand.
+
+Reorder accuracy CSV is available after a consistent sync. It uses the selected customer and actual next-purchase dates in the filter. It trains on all earlier distinct positive purchase dates, starting after three gaps, then evaluates the next date before adding it to training. Compare mean absolute calendar-day error of rounded median, last gap and rounded mean. Count is the number of held-out dates. IDs use current ownership. No result is available for customers without a fifth date. Only observed returns can be evaluated, so these errors do not measure churn or probability calibration.

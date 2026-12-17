@@ -80,6 +80,12 @@ test('overdue contact retains accepted and resolved state across dashboard visit
   const panel=page.locator('#dailyContacts');
   const item=panel.locator('article').filter({hasText:'Overdue cafe'});
   await expect(item).toContainText('5 days overdue');
+  const accuracy=page.waitForEvent('download');
+  await page.locator('#accuracyCsv').click();
+  const reportFile=await accuracy;
+  const scores=await (await import('node:fs/promises')).readFile(await reportFile.path(),'utf8');
+  expect(scores).toContain(account.id+',');
+  expect(scores).toContain(',6,4.67,9.33,');
   await expect(item).toContainText('Typical purchase');
   await expect(item).toContainText('Follow up today');
   await expect(item).toContainText('Frequency fell from 6 to 4');
