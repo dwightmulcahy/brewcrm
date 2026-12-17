@@ -176,7 +176,7 @@ docker compose up -d --build
 
 `scripts/fetch-pocketbase.sh` downloads the PocketBase version pinned in the `Dockerfile` and verifies it against the release checksums on the official PocketBase distribution host. Back up the data directory before upgrading from v0.40.6; restore that backup and the previous binary together if rollback is required. CI runs all four suites; reports are uploaded as the `coverage-unit` and `coverage-e2e` artifacts.
 
-CI pins every external GitHub Action to a commit SHA, pins the Docker base image by version and digest, verifies the PocketBase download against the release checksums, and rejects fixable high/critical image vulnerabilities with Trivy. PocketBase itself is pinned by `ARG PB_VERSION` in the `Dockerfile` and is not tracked by Dependabot.
+CI pins every external GitHub Action to a commit SHA, pins the Docker base image by version and digest, verifies the Go toolchain archive and PocketBase module checksums, and rejects fixable high/critical image vulnerabilities with Trivy. The image builds the upstream PocketBase entry point with patched x/net v0.64.0. Update `scripts/runtime/go.mod` and its checksums alongside `ARG PB_VERSION` in the `Dockerfile` and is not tracked by Dependabot.
 
 How the sales team uses BrewCRM day to day (plain-language guide with a sample week): [docs/USER-GUIDE.md](docs/USER-GUIDE.md).
 
