@@ -851,3 +851,20 @@ test('only an administrator can request all provider history independent of look
   assert.equal(new URL(rt.httpCalls[0].url).searchParams.get('updated_at_min'),new Date(0).toISOString());
   assert.equal(crm.kvGet('loyverse:job').state,'complete');
 });
+
+test('custom deal packages validate quantities and prices before calculating mixed totals',()=>{
+  const {rt,recordHook}=boot();
+  const create=recordHook('onRecordCreate','deals')[0];
+  const base={quantity:1,unit_minor:150};
+  const run=custom=>{
+    const record=new Record(rt.app.findCollectionByNameOrId('deals'),{currency:'USD',package_estimate:JSON.stringify({can12:base,can16:base,sixtel:base,half_bbl:base,custom})});
+    create(requestEvent({record}));
+    return record;
+  };
+  const item={label:' IPA bottle ',quantity:3,unit_minor:250,ml:500};
+  const d=run([item]);
+  assert.equal(d.getFloat('value'),13.5);
+  assert.equal(d.getFloat('est_liters_month'),80.56);
+  assert.equal(JSON.parse(d.getString('package_estimate')).custom[0].label,'IPA bottle');
+  for(const custom of [null,Array(7).fill(item),[{...item,label:' '}],[{...item,ml:0}],[{...item,quantity:-1}],[{...item,unit_minor:2.5}]]) assert.throws(()=>run(custom),BadRequestError);
+});

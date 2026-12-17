@@ -80,3 +80,5 @@ last terms recorded before the month began. A comparison requires an
 opening snapshot for each retained deal under the same account. Missing
 volume and mixed currencies are omitted. Deleted deals are not retained,
 so this view is operational and cannot reconstruct deleted portfolios.
+
+Deals also accept up to six named beer/package lines. Enter the size in mL, monthly unit count and negotiated price in the deal currency. The server recomputes the combined total with the four standard formats. A named line is an estimate and does not create a POS mapping or reserve inventory.
