@@ -1909,9 +1909,30 @@ async function dealDialog(accountId, d, done) {
 }
 
 const posDirectory = changes => api("/pos/directory",{method:"POST",body:changes ? {changes} : {}});
+// Scope derived customer data to this review. Never persist it on shared devices.
+function customerLookup(rows,names) {
+  const text = new Map(rows.map(c=>[c,[c.label,c.email,c.phone,c.code,c.id,names.get(c.owner)].join(" ").toLowerCase()]));
+  const orders = new Map();
+  let previous, result;
+  return (query,status,sort)=>{
+    const key = JSON.stringify([query,status,sort]);
+    if (key===previous) return result;
+    if (!orders.has(sort)) {
+      const compare = sort==="total_visits" ? (a,b)=>b.total_visits-a.total_visits
+        : sort==="label" ? (a,b)=>a.label.localeCompare(b.label)
+        : (a,b)=>b.last_visit.localeCompare(a.last_visit);
+      orders.set(sort,rows.slice().sort(compare));
+    }
+    result = orders.get(sort).filter(c=>(status==="All" || status===c.status) && text.get(c).includes(query));
+    previous = key;
+    return result;
+  };
+}
+
 async function customersView() {
   const {rows,accounts} = await busy($("#posDirectory"),()=>posDirectory());
   const names = new Map(accounts.map(a=>[a.id,a.name]));
+  const lookup = customerLookup(rows,names);
   const selected = new Set();
   let page = 0;
   app.innerHTML = `<div class="page-head"><h1>Loyverse Customers</h1><button class="btn" id="backAccounts">${tr("Accounts")}</button></div>
@@ -1926,9 +1947,7 @@ async function customersView() {
   $("#backAccounts").onclick = render;
   function draw() {
     const query = $("#posSearch").value.toLowerCase(), status = $("#posStatus").value, sort = $("#posSort").value;
-    const list = rows.filter(c=>(status==="All" || status===c.status) &&
-      [c.label,c.email,c.phone,c.code,c.id,names.get(c.owner)].join(" ").toLowerCase().includes(query));
-    list.sort((a,b)=>sort==="total_visits" ? b[sort]-a[sort] : sort==="label" ? a.label.localeCompare(b.label) : b[sort].localeCompare(a[sort]));
+    const list = lookup(query,status,sort);
     const visible = list.slice(page*25,page*25+25);
     $("#posRows").innerHTML = visible.map(c=>`<label class="item"><input type="checkbox" data-pos="${esc(c.id)}" ${selected.has(c)?"checked":""}>
       <span><strong>${esc(c.label)}</strong> · ${c.status}<br>${esc([c.email,c.phone,c.code].filter(Boolean).join(" · "))}
