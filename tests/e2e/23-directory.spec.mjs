@@ -62,6 +62,7 @@ test('admin cancels the displayed job and sees the recovery action',async({page}
   let state='running';
   await page.route('**/api/crm/status',async route=>{
     const response=await route.fetch(), json=await response.json();
+    json.pos.pendingGlobal=true;
     json.pos.job={id:'current',state,expires:Date.now()+60000,pages:1,scanned:250};
     await route.fulfill({response,json});
   });
@@ -71,6 +72,8 @@ test('admin cancels the displayed job and sees the recovery action',async({page}
     await route.fulfill({json:{cancelled:true}});
   });
   await page.goto('/#/settings');
+  await expect(page.getByText(/Next scheduled scan/)).toBeVisible();
+  await expect(page.getByText(/Incomplete scan/)).toBeVisible();
   await page.getByRole('button',{name:'Cancel sync'}).click();
   await expect(page.getByText(/Earlier pages may be saved/)).toBeVisible();
 });

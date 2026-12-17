@@ -891,7 +891,7 @@ function estimates(deals) {
 async function salesSnapshot() {
   try {
     const {pos} = await api("/status",{requestKey:null});
-    if (!pos.last_sync || (pos.job && pos.job.state!=="complete")) return null;
+    if (pos.pendingGlobal || !pos.last_sync || (pos.job && pos.job.state!=="complete")) return null;
     return JSON.stringify([pos.last_sync,pos.job?.id]);
   } catch (_) { return null; }
 }
@@ -2177,6 +2177,9 @@ route("settings", async (_, qs) => {
   await loadStatus();
   const s = STATUS;
   const mailbox = action => api("/mailbox", { method: "POST", body: { action } });
+  const nextSync = new Date();
+  nextSync.setUTCMinutes(7,0,0);
+  if (nextSync.getTime()<=Date.now()) nextSync.setUTCHours(nextSync.getUTCHours()+1);
   const personal = await mailbox("status").catch(() => null);
   const g = qs.get("google");
   if (g) { toast(g === "connected" ? tr("Gmail connected") : "Gmail: " + g, g !== "connected"); history.replaceState(null, "", "#/settings"); }
@@ -2215,7 +2218,11 @@ route("settings", async (_, qs) => {
         <h3>Loyverse POS</h3>
         ${s.pos?.configured ? `<p>${tr("Configured. Receipts for linked accounts sync every hour.")}</p>` : envWarning(["LOYVERSE_ACCESS_TOKEN"], tr("pull order history"))}
         <p class="small muted">${tr("Last sync:")} ${esc(ago(s.pos?.last_sync))} · ${spanish ? `Inactividad tras ${s.dormant_days} días sin pedidos.` : `Deals go dormant after ${s.dormant_days} days without an order.`}</p>
-        ${s.pos?.job ? `<p role="status">${esc(s.pos.job.state==="running" && s.pos.job.expires<Date.now() ? "Interrupted" : s.pos.job.state)} · ${s.pos.job.pages} pages · ${s.pos.job.scanned} receipts</p>` : ""}
+        ${s.pos?.configured ? `<p class="small">Next scheduled scan · ${esc(nextSync.toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit"}))}</p>` : ""}
+        ${s.pos?.job ? `<p>${s.pos.job.account ? "Account refresh" : s.pos.job.full ? "Lookback reconciliation" : "Scheduled or manual scan"} · ${esc(s.pos.job.customers ?? "—")} customers in scope</p>
+        <p role="status">${esc(s.pos.job.state==="running" && s.pos.job.expires<Date.now() ? "Interrupted" : s.pos.job.state)} · ${s.pos.job.pages} pages · ${s.pos.job.scanned} receipts</p>` : ""}
+        ${s.pos?.job?.guidance ? `<p role="alert">${esc(s.pos.job.guidance)}</p>` : ""}
+        ${s.pos?.pendingGlobal ? "<p>Incomplete scan. Sync now will replay the unfinished window.</p>" : ""}
         ${s.pos?.job?.state==="running" && pb.authStore.record.role==="administrator" ? '<button class="btn" id="posCancel">Cancel sync</button>' : ""}
         ${s.pos?.job?.state==="cancelled" ? '<p>Earlier pages may be saved. Run Sync now to refresh totals.</p>' : ""}
         <button class="btn" id="posFull" ${s.pos?.configured ? "" : "disabled"}>Reconcile lookback</button>

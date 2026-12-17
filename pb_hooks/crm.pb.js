@@ -365,7 +365,7 @@ cronAdd("crm_gmail_sync", "*/15 * * * *", () => {
 
 cronAdd("crm_pos_sync", "7 * * * *", () => {
   const crm = require(`${__hooks}/lib/crm.js`);
-  try { crm.log("INFO", "loyverse sync", crm.loyverseSync()); } catch (err) { crm.log("ERROR", "loyverse sync failed", err); }
+  try { crm.log("INFO", "loyverse sync", crm.loyverseSync()); } catch (err) { crm.log("ERROR", "loyverse sync failed", "Check sync status in Settings"); }
 });
 
 cronAdd("crm_dormant_sweep", "15 6 * * *", () => {
