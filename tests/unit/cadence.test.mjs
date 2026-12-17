@@ -142,3 +142,14 @@ test('large dashboard keeps old headers and hydrates only the last six active da
   assert.equal(rows[599].pos_lines,'[]');
   assert.equal(rows[600].pos_lines,undefined);
 });
+
+test('two same-month gaps require adjacent activity and lower trust without changing baseline',()=>{
+  const rows=['2024-03-01','2024-05-01','2025-03-01','2025-05-01','2026-02-22','2026-03-01','2026-03-08','2026-03-15','2026-03-22','2026-03-29'].map(day=>({amount:50,occurred_at:day+'T14:00:00Z'}));
+  const now=Date.parse('2026-04-07T12:00:00Z');
+  assert.equal(predict(rows,now).seasonal,true);
+  assert.equal(predict(rows.slice(1),now).seasonal,false);
+  assert.equal(predict([...rows,{amount:1,occurred_at:'2026-04-01T18:00:00Z'}],now).seasonal,false);
+  const drift=predict([0,10,20,30,45,60,75].map(d=>sale(d)),start+76*day);
+  assert.equal(drift.drift,true);
+  assert.equal(drift.confidence,'Low');
+});
