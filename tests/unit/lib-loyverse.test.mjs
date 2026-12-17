@@ -280,3 +280,26 @@ test('final totals, success markers and completed lease share one transaction',(
   assert.deepEqual(batches.at(-1),['loyverse:job','account','loyverse:watermark','loyverse:last_sync','loyverse:job']);
   assert.equal(rt.lib().kvGet('loyverse:job').state,'complete');
 });
+
+test('invalid linked amounts leave committed progress intact and the watermark unchanged',()=>{
+  for(const total_money of [null,undefined,'','bad',true,[],Infinity,-1,1e17]){
+    const rt=createRuntime({env,routes:[{match:/receipts/,reply:(_cfg,n)=>({json:n===1?
+      {receipts:[],cursor:'next'}:{receipts:[{receipt_number:'x',customer_id:'A',total_money,receipt_date:iso(DAY)}]}})}]});
+    save(rt,'accounts',{pos_customer_id:'A'});
+    const crm=rt.lib();
+    assert.throws(()=>crm.loyverseSync(),/Invalid Loyverse receipt amount/);
+    const job=crm.kvGet('loyverse:job');
+    assert.deepEqual([job.state,job.pages,job.scanned],['failed',1,0]);
+    assert.equal(crm.kvGet('loyverse:watermark','unset'),'unset');
+  }
+});
+
+test('transient server errors use exponential delays before a signed refund',()=>{
+  const rt=createRuntime({env,routes:[{match:/receipts/,reply:(_cfg,n)=>n<4?{status:503}:{json:{receipts:[
+    {receipt_number:'r',receipt_type:'REFUND',customer_id:'A',total_money:'-12.50',receipt_date:iso(DAY)}
+  ]}}}]});
+  const a=save(rt,'accounts',{pos_customer_id:'A'});
+  rt.lib().loyverseSync();
+  assert.deepEqual(rt.sleeps,[1000,2000,4000]);
+  assert.equal(rt.app.findRecordById('accounts',a.id).getFloat('order_total'),-12.5);
+});

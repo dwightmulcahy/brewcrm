@@ -26,12 +26,12 @@ function loyGet(path, params) {
       res = $http.send({ url, headers, timeout: 30 });
     } catch (_) {
       if (attempt === 3) throw new BadRequestError("Could not reach Loyverse");
-      sleep(1000 * (attempt + 1));
+      sleep(1000 * 2 ** attempt);
       continue;
     }
-    if (res.statusCode >= 500 && attempt < 3) { sleep(1000 * (attempt + 1)); continue; }
+    if (res.statusCode >= 500 && attempt < 3) { sleep(1000 * 2 ** attempt); continue; }
     if (res.statusCode === 429 && attempt === 3) break;
-    if (res.statusCode === 429) { sleep(5000 * (attempt + 1)); continue; }
+    if (res.statusCode === 429) { sleep(5000 * 2 ** attempt); continue; }
     if (res.statusCode === 401) throw new BadRequestError("Loyverse rejected the access token (401). Check LOYVERSE_ACCESS_TOKEN.");
     if (res.statusCode === 402) throw new BadRequestError("Loyverse API requires an active subscription/Integrations add-on (402).");
     if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -205,9 +205,8 @@ function scan(job) {
     if (data.cursor && seen.has(data.cursor)) throw new Error("Incomplete Loyverse receipt scan: repeated cursor");
     pages++;
     $app.runInTransaction(tx=>{
-      job.pages=pages;
-      job.scanned=scanned+data.receipts.length;
-      lease(tx,job,false);
+      // Publish the candidate counts only if the entire page commits.
+      lease(tx,{...job,pages,scanned:scanned+data.receipts.length},false);
       checkOwners(tx);
       for (const r of data.receipts || []) {
         scanned++;
@@ -226,7 +225,12 @@ function scan(job) {
           continue;
         }
         const refund = r.receipt_type === "REFUND";
-        const amt = Math.round((Number(r.total_money) || 0) * 100) / 100 * (refund ? -1 : 1);
+        const total = r.total_money;
+        if (!(typeof total==="number" || (typeof total==="string" && /^-?\d+(?:\.\d+)?$/.test(total))) ||
+            (!refund && Number(total)<0) || !Number.isSafeInteger(Math.round(Number(total)*100))) {
+          throw new BadRequestError("Invalid Loyverse receipt amount. Check the source receipt and retry.");
+        }
+        const amt = Math.round(Math.abs(Number(total))*100) / 100 * (refund ? -1 : 1);
         const isNew = !t;
         if (isNew) t = new Record(touchesCol);
         t.set("account", accId);
@@ -248,6 +252,8 @@ function scan(job) {
         if (isNew) created++; else updatedTouches++;
       }
     });
+    job.pages=pages;
+    job.scanned=scanned;
     cursor = data.cursor || "";
     seen.add(cursor);
   } while (cursor);
