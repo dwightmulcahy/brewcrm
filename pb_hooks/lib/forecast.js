@@ -30,6 +30,7 @@ function wholesale(body) {
   const base = env("BREWFORECAST_URL","").replace(/\/+$/,"");
   const secret = env("BREWFORECAST_WHOLESALE_TOKEN","");
   if (!/^(https:\/\/[a-zA-Z0-9.-]+|http:\/\/127\.0\.0\.1)(:\d+)?$/.test(base) || secret.length < 32) return {status:"unconfigured"};
+  if (body.probes && (body.id || !Array.isArray(body.probes) || body.probes.length>100)) throw new BadRequestError("Invalid availability check");
   const quotes = $app.findRecordsByFilter("product_events","kind = 'quote'","id",0,0);
   const orders = env("WHOLESALE_ORDERS","0") === "1" ? require(`${__hooks}/lib/order-ledger.js`).projectionOrders($app) : {};
   const events = [];
@@ -53,6 +54,14 @@ function wholesale(body) {
       kvSet(key,event);
     }
     if (event) events.push(event);
+  }
+  for (const [index,id] of (body.probes||[]).entries()) {
+    const row=$app.findRecordById("variant_history",id);
+    const variant=row.getString("variant"),pack=row.getString("pack");
+    const today=new Date(Date.now()-21600000).toISOString().slice(0,10);
+    const active=$app.findRecordsByFilter("variant_history","variant = {:variant} && effective <= {:today}","-effective",1,0,{variant,today})[0];
+    if (active?.id!==id || row.getString("origin_kind")!=="brewed" || !["draft","can12","can16","sixtel"].includes(pack)) throw new BadRequestError("Confirm current house beer mapping");
+    events.push({event_id:"sample-"+index,variant_id:variant,quantity:1,package:pack.startsWith("can")?"can":pack,state:"potential",receipt:""});
   }
   return projection(events,base,secret);
 }
