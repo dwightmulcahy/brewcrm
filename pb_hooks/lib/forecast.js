@@ -1,5 +1,24 @@
 const { env, kvGet, kvSet } = require(`${__hooks}/lib/shared.js`);
 
+// Store only the latest verified observation per physical pool. Ignore
+// duplicate or out-of-order responses from overlapping administrator checks.
+function restocks(pools,at) {
+  $app.runInTransaction(tx=>{
+    for (const pool of pools) {
+      if (pool.available_ml===null) continue;
+      const key="stock-observation:"+pool.beer_id+":"+pool.stock_type;
+      const rows=tx.findRecordsByFilter("kv","key = {:key}","",1,0,{key});
+      const last=rows.length?JSON.parse(rows[0].getString("value")):null;
+      if (last && at<=last.at) continue;
+      const available=pool.available_ml>0;
+      const recent=last && at-last.at<=30*86400000;
+      const restored=available && recent ? (last.available?last.restored:at):0;
+      if (restored && at-restored<=7*86400000) pool.restored_at=new Date(restored).toISOString();
+      kvSet(key,{available,at,restored},tx);
+    }
+  });
+}
+
 function projection(events,base,secret) {
   const request = {
     url: base + "/api/v1/wholesale/projection", method: "POST", timeout: 5,
@@ -20,6 +39,7 @@ function projection(events,base,secret) {
     const watermark = Date.parse(data.receipt_watermark);
     const stale = !Number.isFinite(watermark) || Date.now() - watermark > 86400000;
     data.allocation=require(`${__hooks}/lib/supply.js`).allocate(data,events,stale);
+    if (!stale && data.allocation?.length) restocks(data.allocation,Date.parse(data.generated_at));
     return {status:stale ? "stale-pos" : "ok",data};
   }
   return {status:"unavailable"};
@@ -66,4 +86,4 @@ function wholesale(body) {
   return projection(events,base,secret);
 }
 
-module.exports = { wholesale };
+module.exports = { wholesale, restocks };

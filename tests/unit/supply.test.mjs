@@ -17,3 +17,23 @@ test('shared versus separate pools, stale POS, unknown counts and incomplete dem
   assert.equal(run([draft],[a,{...b,committed_ml:0}])[0].reserved_ml,1500);
   for(const bad of [run([],events),run([draft],[a]),run([draft],[a,a]),run([draft,draft]),run([draft],[a,{...b,committed_ml:-1}])]) assert.equal(bad,null);
 });
+
+test('restock observations preserve transitions, expire alerts and ignore late replies',()=>{
+  const rt=createRuntime();
+  const {restocks}=rt.ctx.require(rt.ctx.__hooks+'/lib/forecast.js');
+  const day=86400000;
+  const observe=(n,ml=3000)=>{
+    const stock={beer_id:9,stock_type:'draft',available_ml:ml};
+    restocks([stock],n*day);
+    return stock.restored_at;
+  };
+  assert.equal(observe(1),undefined);
+  assert.equal(observe(2,0),undefined);
+  assert.equal(observe(3,null),undefined);
+  assert.equal(observe(4),new Date(4*day).toISOString());
+  assert.equal(observe(3,0),undefined);
+  assert.equal(observe(6),new Date(4*day).toISOString());
+  assert.equal(observe(12),undefined);
+  observe(13,0);
+  assert.equal(observe(45),undefined);
+});
