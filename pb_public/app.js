@@ -907,9 +907,11 @@ async function salesSnapshot() {
 // One possible next purchase per account. Never add these estimates to commitments.
 function expectedOrder(receipts,cadence,mappings,windowDays) {
   const days=new Map();
+  const latest=new Set([...new Set(receipts.filter(r=>r.amount>0).map(r=>purchaseDay(r.occurred_at)))].sort().slice(-6));
   for (const r of receipts) {
     if (!(r.amount>0)) continue;
     const day=purchaseDay(r.occurred_at);
+    if (!latest.has(day)) {days.set(day,null);continue;}
     const order=days.get(day)||{cents:0,liters:0,partial:false};
     order.cents+=Math.round(100*r.amount);
     let lines;
@@ -1112,12 +1114,40 @@ function wholesalePanel(items,customers,allowSupply=false) {
     }).join("")}</section>`;
 }
 
+// Load historical headers for cadence and charts. Keep detail only for the
+// comparison periods and the six most recent positive days per account.
+async function dashboardReceipts(collection,now=Date.now()) {
+  const boundary=purchaseDay(new Date(now-180*86400000).toISOString())+" 06:00:00.000Z";
+  const fields="id,account,external_id,occurred_at,amount";
+  const base="source = 'loyverse' && type = 'order' && occurred_at ";
+  const [recent,older]=await Promise.all([">=","<"].map(op=>collection.getFullList({
+    filter:base+op+" '"+boundary+"'",fields:fields+(op===">="? ",pos_lines":""),sort:"-occurred_at,id",requestKey:null
+  })));
+  const days=new Map(),missing=[];
+  for (const r of [...recent,...older]) {
+    if (r.amount<=0 || !r.external_id.startsWith("loyverse:") || Date.parse(r.occurred_at)>now) continue;
+    const day=purchaseDay(r.occurred_at);
+    const seen=days.get(r.account)||new Set();
+    if (seen.size===6 && !seen.has(day)) continue;
+    seen.add(day);
+    days.set(r.account,seen);
+    if (r.pos_lines===undefined) missing.push(r);
+  }
+  for (let i=0;i<missing.length;i+=40) {
+    const batch=missing.slice(i,i+40);
+    const details=await collection.getFullList({filter:batch.map(r=>"id='"+r.id+"'").join(" || "),fields:"id,pos_lines",requestKey:null});
+    const byId=new Map(details.map(r=>[r.id,r.pos_lines]));
+    for (const row of batch) row.pos_lines=byId.get(row.id);
+  }
+  return [...recent,...older];
+}
+
 route("sales", async () => {
   const before = await salesSnapshot();
   const [accounts, deals, orders, decisions, balances, mappings] = await Promise.all([
     pb.collection("accounts").getFullList({ sort: "name", fields: "id,name,owner,last_order_at,next_followup_at" }),
     pb.collection("deals").getFullList({ fields: "account,stage,value,currency,est_liters_month,stage_changed_at,stage_history,next_followup_at" }),
-    pb.collection("touches").getFullList({ filter: "type = 'order'", fields: "id,account,external_id,occurred_at,amount,pos_lines" }),
+    dashboardReceipts(pb.collection("touches")),
     api("/opportunities",{method:"POST",body:{action:"list"}}),
     api("/v1/orders",{method:"POST",body:{kind:"attention"}}),
     variantLookup(),
@@ -1126,8 +1156,9 @@ route("sales", async () => {
   const commitments=balances.items||[];
   const pending=new Set(commitments.filter(c=>c.remaining>0).map(c=>c.account));
   const contacts=consistent?reorderContacts(accounts.filter(a=>!pending.has(a.id)),orders,decisions,deals,mappings):[];
-  const grouped=new Map();
+  const grouped=new Map(),cutoff=Date.now()-65*86400000;
   for(const receipt of orders) {
+    if (Date.parse(receipt.occurred_at)<cutoff) continue;
     if (!receipt.external_id.startsWith("loyverse:")) continue;
     if (!grouped.has(receipt.account)) grouped.set(receipt.account,[]);
     grouped.get(receipt.account).push(receipt);

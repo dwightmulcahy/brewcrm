@@ -198,3 +198,15 @@ test('estimate history is additive and refuses lossy rollback',()=>{
   m.down(app);
   assert.ok(!app.cols.get('deals').fields.getByName('estimate_history'));
 });
+
+test('sales index upgrade and downgrade preserve unique receipt and account history indexes',()=>{
+  const app=makeApp();
+  loadMigration('1730700000_init_crm.js').up(app);
+  const touches=app.cols.get('touches'),original=Array.from(touches.indexes);
+  const m=loadMigration('1731800000_receipt_index.js');
+  m.up(app);
+  assert.deepEqual(Array.from(touches.indexes).slice(0,-1),original);
+  assert.match(touches.indexes.at(-1),/idx_touch_sales_date ON touches \(source,type,occurred_at DESC,id\)/);
+  m.down(app);
+  assert.deepEqual(Array.from(touches.indexes),original);
+});
