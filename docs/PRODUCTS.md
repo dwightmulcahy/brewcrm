@@ -35,3 +35,20 @@ On a fixed fortnightly schedule all three methods have zero error.
 With periodic missed orders mean absolute errors in days are 3.11 for
 median, 7.78 for last interval and 5.36 for mean. These synthetic results
 do not establish accuracy on real customer histories.
+
+### Dated Loyverse packaging
+
+Administrators can open Products → POS mappings to review variant IDs seen
+on imported orders. Select Map to start on the earliest uncovered receipt
+date, or Add effective date for a subsequent packaging change. Dates use
+Costa Rica time. Use Correct only to fix an existing period. The latest
+entry on or before the receipt date determines the package. Receipt lines
+and their original unit prices stay unchanged. Earlier unmapped sales
+remain visible for review. Missing variant identifiers cannot be inferred
+from names. Legacy product links remain in use for wholesale matching.
+
+Choose a catalog product for beer, including resold beer. Specify actual
+milliliters for draft or custom sizes. Non-beer and excluded classifications
+need no product and contribute no beer liters. Review scans receipt pages
+on demand. Product history shows signed liters for mapped lines. Corrections
+replace that period's mapping, including actor and update time.

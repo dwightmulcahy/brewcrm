@@ -192,7 +192,7 @@ describe('routes', () => {
     const flagged = authUser(rt.app, { must_change_password: true });
     assert.strictEqual(route('GET', '/api/crm/status').handler(requestEvent({ auth: flagged })).status, 200);
     const guarded = reg.routes.filter((r) => r.path.startsWith('/api/crm/') && !['/api/crm/status', '/api/crm/public-config', '/api/crm/google/callback'].includes(r.path));
-    assert.strictEqual(guarded.length, 20);
+    assert.strictEqual(guarded.length, 21);
     for (const r of guarded) assert.throws(() => r.handler(requestEvent({ auth: flagged })), ForbiddenError, r.path);
   });
 
@@ -713,4 +713,26 @@ test('administrator cancellation fences the running worker without advancing suc
   assert.equal(crm.kvGet('loyverse:job').state,'cancelled');
   assert.equal(crm.kvGet('loyverse:job').cancelledBy,admin.id);
   assert.equal(crm.kvGet('loyverse:watermark','unset'),'unset');
+});
+
+test('variant history snapshots commercial formats, guards edits and distinguishes exclusions',()=>{
+  const {rt,route}=boot();
+  for(const name of ['products','variant_history']) rt.app.defineCollection(name);
+  const admin=authUser(rt.app,{role:'administrator'});
+  const p=new Record(rt.app.findCollectionByNameOrId('products'),{name:'IPA',origin_kind:'resold'});
+  rt.app.save(p);
+  const send=(data,user=admin)=>route('POST','/api/crm/variant-history').handler(requestEvent({auth:user,body:{
+    product:p.id,variant:'V',effective:'2026-01-01',pack:'can12',...data}})).body;
+  assert.throws(()=>send({},authUser(rt.app)),ForbiddenError);
+  for(const bad of [{effective:'2026-02-30'},{pack:'custom',milliliters:-1},{variant:' '},{pack:'other'}]) assert.throws(()=>send(bad),BadRequestError);
+  const {id}=send({});
+  const read=()=>rt.app.findRecordById('variant_history',id);
+  assert.equal(read().getString('origin_kind'),'resold');
+  assert.equal(read().getFloat('milliliters'),354.88235475);
+  assert.throws(()=>send({id,updated:'stale'}),/Refresh/);
+  for(const [pack,expected] of Object.entries({can16:473.176473,sixtel:19557.960884,half:58673.882652,custom:500,draft:500,excluded:0,nonbeer:0})){
+    send({id,updated:read().getString('updated'),pack,milliliters:500});
+    assert.equal(read().getFloat('milliliters'),expected);
+    assert.equal(read().getString('product_name'),expected?'IPA':'');
+  }
 });

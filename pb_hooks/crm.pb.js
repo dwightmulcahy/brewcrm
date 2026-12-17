@@ -467,3 +467,10 @@ onRecordDelete(e => {
   }
   e.next();
 }, "accounts");
+
+routerAdd("POST", "/api/crm/variant-history", e=>{
+  const crm = require(`${__hooks}/lib/crm.js`);
+  crm.requireActive(e);
+  crm.requireAdministrator(e);
+  return e.json(200, require(`${__hooks}/lib/variant-history.js`).save(e.auth,e.requestInfo().body));
+}, $apis.requireAuth());
