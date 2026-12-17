@@ -1,0 +1,20 @@
+# Loyverse customer review and recovery
+
+Managers and administrators can open **Accounts → Loyverse Customers**. Searching and sorting apply to the complete cursor scan. The browser shows 25 customers per page and keeps selections across filters. Check the selected count and review every row in Preview. Opening the directory creates no CRM accounts.
+
+- Choose **Import as new** only for business customers. A possible match requires a separate confirmation. Imports create an account with the supplied phone and a contact for the supplied email. Existing links are skipped on retry.
+- Choose **Link or reassign** for one customer and an available account. Check the account ID when names coincide. Reassignment transfers all stored Loyverse orders and refunds, recalculates both accounts and schedules a backfill. It leaves manual activity, negotiated deals and the wholesale ledger in place. Check any stale wholesale matches before reconciling deliveries.
+- Choose **Exclude** to keep retail customers out of imports. Filter by **Excluded** and choose **Reconsider** to restore them.
+- Salespeople can still link an unassociated customer or unlink from an account. Unlinking archives the imported receipts in restricted audit storage and clears their contribution to account totals. To keep older history on a different account, reassign directly.
+
+Name comparison ignores case, punctuation and diacritics. Local eight-digit phones also match +506 numbers. Contact emails and previously stored customer codes provide other signals. High confidence means multiple signals agree. Only the provider ID establishes ownership.
+
+## Upgrade
+
+Back up the PocketBase data directory before upgrading. The migration moves every duplicate ID into pos_pending on all claiming accounts before creating the partial unique index. Receipts stay in place. Sync pauses until a manager chooses the correct destination for each Conflict entry under Potential duplicate. Missing provider entries appear by ID. Use the account IDs shown in the match list to select the destination. Each change records the actor, time and action in superuser-only kv records with the pos:audit: prefix. Restrict access to backups as these can contain customer data.
+
+## Sync
+
+The hourly scan and **Sync now** overlap the previous successful watermark by one hour. **Reconcile lookback** rescans the window configured by LOYVERSE_LOOKBACK_DAYS (default 365). **Refresh receipts** on a linked account scans the same window and applies changes involving that account without advancing the shared watermark. Loyverse has no account filter on this endpoint. Cancellations must be reported by the provider. Absence from an incremental page does not imply cancellation.
+
+Reload Settings to check the latest job state, pages and scanned receipts. A failed scan can leave completed pages visible until retry finishes recalculating totals. Retry from the last successful watermark using Sync now, or repeat the original account or lookback action. Receipt numbers make replay idempotent. The database lease expires five minutes after the last renewal if the worker exits. A superseded worker cannot commit another page. Credentials and raw provider errors are excluded from job status.

@@ -1331,7 +1331,7 @@ route("accounts", async (_, qs) => {
     </div>
     <div class="toolbar">
       <button id="exportCsv" class="btn">${tr("Export CSV")}</button>
-      ${manager ? `<button id="importCsv" class="btn">${tr("Import CSV")}</button><button id="duplicates" class="btn">${tr("Merge accounts")}</button>` : ""}
+      ${manager ? `<button id="posDirectory" class="btn">Loyverse Customers</button><button id="importCsv" class="btn">${tr("Import CSV")}</button><button id="duplicates" class="btn">${tr("Merge accounts")}</button>` : ""}
       <select id="ownerFilter" aria-label="${tr("Owner")}"><option value="">${tr("All accounts")}</option><option value="mine">${tr("Mine")}</option><option value="none">${tr("Unassigned")}</option></select>
       <input id="aq" type="search" placeholder="${tr("Search name, area, address")}" value="${esc(qs.get("q") || "")}" aria-label="${tr("Search accounts")}">
       <select id="at" aria-label="${tr("Type")}"><option value="">${tr("All types")}</option>${ACCOUNT_TYPES.map((t) => `<option value="${t}">${tr(t)}</option>`).join("")}</select>
@@ -1363,6 +1363,7 @@ route("accounts", async (_, qs) => {
       </div>`).join("") || `<div class="empty">${tr("No accounts match. Add one, or convert a lead from the Leads page.")}</div>`;
     $$("[data-log]", $("#alist")).forEach((b) => b.addEventListener("click", () => touchDialog(b.dataset.log, load)));
   };
+  if (manager) $("#posDirectory").onclick=customersView;
   const transfer = body => api("/accounts/transfer",{method:"POST",body});
   $("#exportCsv").onclick = () => busy($("#exportCsv"),async()=>{
     const result = await transfer({action:"export"});
@@ -1616,7 +1617,7 @@ route("account", async (id) => {
             ${a.phone ? `<dt>${tr("Phone")}</dt><dd><a href="tel:${esc(a.phone)}">${esc(a.phone)}</a> · <a href="${esc(waLink(a.phone))}" target="_blank" rel="noopener">WhatsApp</a></dd>` : ""}
             ${a.website ? `<dt>${tr("Website")}</dt><dd><a href="${esc(a.website)}" target="_blank" rel="noopener">${esc(a.website.replace(/^https?:\/\//, ""))}</a></dd>` : ""}
             <dt>${tr("Orders (12 mo)")}</dt><dd>${a.order_count ? `${a.order_count} · ${esc(fmtMoney(a.order_total))} · last ${esc(fmtDate(a.last_order_at))}` : tr("None recorded")}</dd>
-            <dt>Loyverse</dt><dd>${a.pos_customer_id ? `${tr("Linked")} <button class="btn btn-sm" id="unlinkSq">${tr("Unlink")}</button>` : `<button class="btn btn-sm" id="linkSq">${tr("Link customer")}</button>`}</dd>
+            <dt>Loyverse</dt><dd>${a.pos_customer_id ? `${tr("Linked")} <button class="btn btn-sm" id="posRefresh">Refresh receipts</button> <button class="btn btn-sm" id="unlinkSq">${tr("Unlink")}</button>` : `<button class="btn btn-sm" id="linkSq">${tr("Link customer")}</button>`}</dd>
           </dl>
           ${a.notes ? `<p style="white-space:pre-wrap;margin:12px 0 0">${esc(a.notes)}</p>` : ""}
         </section>
@@ -1685,7 +1686,8 @@ route("account", async (id) => {
   const link = $("#linkSq");
   if (link) link.addEventListener("click", () => posLinkDialog(a, reload));
   const unlink = $("#unlinkSq");
-  if (unlink) unlink.addEventListener("click", async () => { await busy(unlink, () => pb.collection("accounts").update(id, { pos_customer_id: "" })); toast(tr("Loyverse customer unlinked")); reload(); });
+  if ($("#posRefresh")) $("#posRefresh").onclick=async()=>{await busy($("#posRefresh"),()=>api("/sync/pos",{method:"POST",body:{account:id}}));reload();};
+  if (unlink) unlink.addEventListener("click", async () => { await busy(unlink, () => posDirectory([{id:a.pos_customer_id,owner:id,action:"unlink"}])); toast(tr("Loyverse customer unlinked")); reload(); });
 });
 
 // ---------------------------------------------------------------- dialogs
@@ -1906,6 +1908,59 @@ async function dealDialog(accountId, d, done) {
   });
 }
 
+const posDirectory = changes => api("/pos/directory",{method:"POST",body:changes ? {changes} : {}});
+async function customersView() {
+  const {rows,accounts} = await busy($("#posDirectory"),()=>posDirectory());
+  const names = new Map(accounts.map(a=>[a.id,a.name]));
+  const selected = new Set();
+  let page = 0;
+  app.innerHTML = `<div class="page-head"><h1>Loyverse Customers</h1><button class="btn" id="backAccounts">${tr("Accounts")}</button></div>
+    <div class="toolbar"><input type="search" id="posSearch" aria-label="Search customers" placeholder="Name, email, phone, code">
+    <select id="posStatus" aria-label="Status">${["All","Unlinked","Linked","Excluded","Potential duplicate"].map(x=>`<option>${x}</option>`).join("")}</select>
+    <select id="posSort" aria-label="Sort"><option value="label">Name</option><option value="total_visits">Most visits</option><option value="last_visit">Latest visit</option></select></div>
+    <div class="toolbar"><label><input type="checkbox" id="selectPage"> Select page</label><select id="posAction" aria-label="Action">
+    <option value="import">Import as new</option><option value="link">Link or reassign</option><option value="exclude">Exclude</option><option value="restore">Reconsider</option></select>
+    <select id="posTarget" aria-label="Destination account"><option value="">Choose account</option>${accounts.filter(a=>!a.customer).map(a=>`<option value="${a.id}">${esc(a.name)} · ${a.id}</option>`).join("")}</select>
+    <button class="btn btn-primary" id="posPreview">Preview</button></div>
+    <div id="posRows" class="list"></div><div class="row"><button id="posPrev">${tr("Previous")}</button><span id="posCount" aria-live="polite"></span><button id="posNext">${tr("Next")}</button></div>`;
+  $("#backAccounts").onclick = render;
+  function draw() {
+    const query = $("#posSearch").value.toLowerCase(), status = $("#posStatus").value, sort = $("#posSort").value;
+    const list = rows.filter(c=>(status==="All" || status===c.status) &&
+      [c.label,c.email,c.phone,c.code,c.id,names.get(c.owner)].join(" ").toLowerCase().includes(query));
+    list.sort((a,b)=>sort==="total_visits" ? b[sort]-a[sort] : sort==="label" ? a.label.localeCompare(b.label) : b[sort].localeCompare(a[sort]));
+    const visible = list.slice(page*25,page*25+25);
+    $("#posRows").innerHTML = visible.map(c=>`<label class="item"><input type="checkbox" data-pos="${esc(c.id)}" ${selected.has(c)?"checked":""}>
+      <span><strong>${esc(c.label)}</strong> · ${c.status}<br>${esc([c.email,c.phone,c.code].filter(Boolean).join(" · "))}
+      <br>${c.matches.map(m=>esc(names.get(m.id)+" ("+m.id+") · "+m.confidence+" · "+m.reasons.join(", "))).join("<br>")}</span>
+      <span>${esc(c.total_visits)} visits<br>${esc(c.last_visit || "No visit")}</span></label>`).join("");
+    $("#posPrev").disabled = !page;
+    $("#posNext").disabled = (page+1)*25>=list.length;
+    $("#posCount").textContent = (page+1)+" / "+Math.max(1,Math.ceil(list.length/25))+" · "+list.length+" customers · "+selected.size+" selected";
+    $("#selectPage").checked = !!visible.length && visible.every(c=>selected.has(c));
+    const toggle = (c,on)=>on ? selected.add(c) : selected.delete(c);
+    $("#selectPage").onchange = e=>{visible.forEach(c=>toggle(c,e.target.checked));draw();};
+    $$("[data-pos]").forEach((box,i)=>box.onchange=()=>{toggle(visible[i],box.checked);draw();});
+    const link = $("#posAction").value==="link";
+    $("#posTarget").hidden = !link;
+    $("#posPreview").disabled = !selected.size || (link && (selected.size!==1 || !$("#posTarget").value));
+  }
+  for (const id of ["posSearch","posStatus","posSort","posAction","posTarget"]) $("#"+id).oninput=()=>{page=0;draw();};
+  $("#posPrev").onclick=()=>{page--;draw();};
+  $("#posNext").onclick=()=>{page++;draw();};
+  $("#posPreview").onclick=()=>{
+    const action=$("#posAction").value,target=$("#posTarget").value;
+    const changes=Array.from(selected,c=>({id:c.id,owner:c.owner,action,target,snapshot:JSON.stringify([c.label,c.email,c.phone,c.code,c.status,c.matches.map(m=>[m.id,m.reasons])]),confirm:!!c.matches.length}));
+    openDialog(`<form class="form"><h2>${esc($("#posAction").selectedOptions[0].textContent)}</h2>
+      ${Array.from(selected,c=>`<p>${esc(c.label)} · ${c.status} · ${esc(c.email)} ${esc(c.phone)}
+        ${action==="link" ? esc((names.get(c.owner)||"Unlinked")+" → "+names.get(target)+" (move receipt history)") : ""}
+        ${action==="import" && c.matches.length ? '<label><input type="checkbox" required> Confirm separate account despite match</label>' : ""}</p>`).join("")}
+      <div class="dlg-actions"><button type="button" data-close>${tr("Cancel")}</button><button type="submit" class="btn btn-primary">Confirm</button></div></form>`,
+      async()=>{await posDirectory(changes);await customersView();});
+  };
+  draw();
+}
+
 function posLinkDialog(a, done) {
   const dlg = openDialog(`
     <form class="form">
@@ -1923,7 +1978,7 @@ function posLinkDialog(a, done) {
       <div class="item"><div><strong>${esc(c.label)}</strong> ${match(c) ? "✓" : ""}<div class="small muted">${esc([c.code, c.email, c.phone, c.total_visits ? c.total_visits + " visits" : ""].filter(Boolean).join(" · "))}</div></div>
       <div class="actions"><button type="button" class="btn btn-sm btn-primary" data-sq="${esc(c.id)}">${tr("Link")}</button></div></div>`).join("") || `<div class="empty">${tr("No matching customers. Add the customer in Loyverse Back Office → Customers first.")}</div>`;
     $$("[data-sq]", dlg).forEach((b) => b.addEventListener("click", async () => {
-      await busy(b, () => pb.collection("accounts").update(a.id, { pos_customer_id: b.dataset.sq }));
+      await busy(b, () => posDirectory([{id:b.dataset.sq,action:"link",target:a.id}]));
       dlg.close(); toast(tr("Loyverse customer linked. Importing receipts…"));
       try { await api("/sync/pos", { method: "POST" }); } catch (e) { toast(errMsg(e), true); }
       done && done();
@@ -2101,6 +2156,8 @@ route("settings", async (_, qs) => {
         <h3>Loyverse POS</h3>
         ${s.pos?.configured ? `<p>${tr("Configured. Receipts for linked accounts sync every hour.")}</p>` : envWarning(["LOYVERSE_ACCESS_TOKEN"], tr("pull order history"))}
         <p class="small muted">${tr("Last sync:")} ${esc(ago(s.pos?.last_sync))} · ${spanish ? `Inactividad tras ${s.dormant_days} días sin pedidos.` : `Deals go dormant after ${s.dormant_days} days without an order.`}</p>
+        ${s.pos?.job ? `<p role="status">${esc(s.pos.job.state==="running" && s.pos.job.expires<Date.now() ? "Interrupted" : s.pos.job.state)} · ${s.pos.job.pages} pages · ${s.pos.job.scanned} receipts</p>` : ""}
+        <button class="btn" id="posFull" ${s.pos?.configured ? "" : "disabled"}>Reconcile lookback</button>
         <button class="btn" id="sqSync" ${s.pos?.configured ? "" : "disabled"}>${tr("Sync now")}</button>
       </section>
       <section class="${setupClass(s.places?.configured)}">
@@ -2152,6 +2209,7 @@ route("settings", async (_, qs) => {
   const gd = $("#gDisc");
   if (gd) gd.addEventListener("click", async () => { if (!confirm(tr("Disconnect Gmail?"))) return; await busy(gd, () => api("/google/disconnect", { method: "POST" })); render(); });
   const sq = $("#sqSync");
+  if ($("#posFull")) $("#posFull").onclick=async()=>{await busy($("#posFull"),()=>api("/sync/pos",{method:"POST",body:{full:true}}));render();};
   if (sq) sq.addEventListener("click", async () => { const r = await busy(sq, () => api("/sync/pos", { method: "POST" })); toast(r.note || r.skipped || (spanish ? `${r.updated} cuentas actualizadas, ${r.created} recibos nuevos` : `${r.updated} accounts updated, ${r.created} new receipts`)); render(); });
 });
 

@@ -26,7 +26,8 @@ test('CSV preview, retry, paging beyond 200, filtered export and merge',async ({
   const download = page.waitForEvent('download');
   await page.locator('#exportCsv').click();
   expect((await download).suggestedFilename()).toBe('accounts.csv');
-  const a = await api.account('Duplicate fixture',{pos_customer_id:'POS-test'});
+  const a = await api.account('Duplicate fixture');
+  await api.call('POST','/api/crm/pos/directory',{changes:[{id:'LC2',action:'link',target:a.account.id}]});
   const b = await api.account('Duplicate fixture');
   const touch = await api.create('touches',{account:a.account.id,type:'visit',summary:'preserve',occurred_at:new Date().toISOString()});
   await page.locator('#duplicates').click();
@@ -36,7 +37,7 @@ test('CSV preview, retry, paging beyond 200, filtered export and merge',async ({
   await dlg.locator('button[type=submit]').click();
   await expect(dlg).toHaveCount(0);
   for(const [table,id] of [['deals',a.deal.id],['touches',touch.id]]) expect((await api.list(table,'id="'+id+'"')).items[0].account).toBe(b.account.id);
-  expect((await api.list('accounts','id="'+b.account.id+'"')).items[0].pos_customer_id).toBe('POS-test');
+  expect((await api.list('accounts','id="'+b.account.id+'"')).items[0].pos_customer_id).toBe('LC2');
 });
 
 test('invalid trailing CSV row rolls back earlier inserts',async({api,request})=>{

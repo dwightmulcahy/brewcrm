@@ -77,6 +77,7 @@ function status() {
       details_limit: l.places_details,
     },
     pos: {
+      job: kvGet("loyverse:job", null),
       name: "Loyverse",
       configured: !!env("LOYVERSE_ACCESS_TOKEN", ""),
       last_sync: kvGet("loyverse:last_sync", 0),

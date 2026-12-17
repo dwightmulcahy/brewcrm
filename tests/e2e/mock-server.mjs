@@ -63,7 +63,8 @@ export function startMockServer(port) {
       });
     }
     if (p === '/v1.0/customers') {
-      return send(200, { customers: [
+      if (url.searchParams.get('cursor')) return send(200,{customers:Array.from({length:55},(_,i)=>({id:'shop-'+i,name:'Directory shop '+i,total_visits:i}))});
+      return send(200, { cursor:"next", customers: [
         { id: 'LC1', name: 'Bar La Esquina', email: 'owner@esquina.cr', phone_number: '+506 8888 1234', customer_code: 'B01', total_visits: 4 },
         { id: 'LC2', name: 'Ana Mora' },
       ] });

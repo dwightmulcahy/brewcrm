@@ -1,7 +1,6 @@
 import pathlib
 import re
 
-
 ROOT = pathlib.Path(__file__).parents[1]
 
 
@@ -18,7 +17,9 @@ def test_external_actions_are_pinned_to_commit_shas():
 
 def test_base_images_are_versioned_and_digest_pinned():
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
-    images = re.findall(r"^FROM\s+(\S+)", dockerfile, re.MULTILINE)
+    images = re.findall(
+        r"^FROM\s+(?:--platform=\S+\s+)?(\S+)", dockerfile, re.MULTILINE
+    )
     assert images
     for image in images:
         if image == "scratch":  # empty built-in stage, nothing to pin
@@ -27,9 +28,7 @@ def test_base_images_are_versioned_and_digest_pinned():
 
 
 def test_ci_scans_the_built_image():
-    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(
-        encoding="utf-8"
-    )
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "aquasecurity/trivy-action@" in workflow
     assert "severity: CRITICAL,HIGH" in workflow
     assert 'exit-code: "1"' in workflow
@@ -51,17 +50,28 @@ def test_release_publishes_protected_semver_aliases():
 def test_workflows_do_not_set_info_zip_option_env_vars():
     # zip/unzip read ZIP, ZIPOPT, UNZIP and UNZIPOPT as default command-line options, so a
     # variable holding an archive name breaks every zip call in that step (v0.1.0 release).
-    pattern = re.compile(r"^\s*(ZIP|ZIPOPT|UNZIP|UNZIPOPT)\s*:", re.M)
+    pattern = re.compile(r"^\s*(ZIP|ZIPOPT|UNZIP|UNZIPOPT)\s*:", re.MULTILINE)
     for wf in (ROOT / ".github").rglob("*.yml"):
-        assert not pattern.search(wf.read_text(encoding="utf-8")), f"{wf}: rename the env var"
+        assert not pattern.search(wf.read_text(encoding="utf-8")), (
+            f"{wf}: rename the env var"
+        )
 
 
 def test_pocketbase_downloads_use_official_host_and_checksums():
     host = "https://ganigeorgiev.com/meta/pocketbase/pocketbase/download/v"
     docker = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     fetch = (ROOT / "scripts/fetch-pocketbase.sh").read_text(encoding="utf-8")
-    for source in (docker, fetch):
-        assert host in source
-        assert "checksums.txt" in source
-        assert "sha256sum -c" in source
-        assert "github.com/pocketbase/pocketbase/releases/download" not in source
+    assert "sha256sum -c" in docker
+    assert "go build -mod=readonly" in docker and "go mod verify" in docker
+    assert 'GOARCH="$TARGETARCH"' in docker
+    sums = (ROOT / "scripts/runtime/go.sum").read_text()
+    version = re.search(r"^ARG PB_VERSION=(\S+)", docker, re.MULTILINE).group(1)
+    for module in [
+        f"ganigeorgiev.com/pocketbase/pocketbase v{version}",
+        "golang.org/x/net v0.64.0",
+    ]:
+        assert module + " h1:" in sums
+    assert host in fetch
+    assert "checksums.txt" in fetch
+    assert "sha256sum -c" in fetch
+    assert "github.com/pocketbase/pocketbase/releases/download" not in fetch

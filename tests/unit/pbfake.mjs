@@ -52,6 +52,7 @@ export class Record {
   setVerified(v) { this._d.verified = !!v; }
   original() { return this._orig || new Record(this._col, {}); }
   // test helper
+  publicExport() { return this.data(); }
   data() { return { ...this._d, id: this.id }; }
 }
 

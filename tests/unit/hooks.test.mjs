@@ -192,7 +192,7 @@ describe('routes', () => {
     const flagged = authUser(rt.app, { must_change_password: true });
     assert.strictEqual(route('GET', '/api/crm/status').handler(requestEvent({ auth: flagged })).status, 200);
     const guarded = reg.routes.filter((r) => r.path.startsWith('/api/crm/') && !['/api/crm/status', '/api/crm/public-config', '/api/crm/google/callback'].includes(r.path));
-    assert.strictEqual(guarded.length, 18);
+    assert.strictEqual(guarded.length, 19);
     for (const r of guarded) assert.throws(() => r.handler(requestEvent({ auth: flagged })), ForbiddenError, r.path);
   });
 
@@ -342,7 +342,7 @@ describe('record hooks', () => {
     upd(requestEvent({ record: relinked }));
     assert.strictEqual(relinked.get('pos_backfilled'), false);
 
-    const owner = recordHook('onRecordCreateRequest', 'accounts')[0];
+    const owner = recordHook('onRecordCreateRequest', 'accounts').at(-1);
     assert.strictEqual(recordHook('onRecordCreateRequest', 'deals')[0], owner);
     const me = authUser(rt.app);
     const n = new Record(rt.app.findCollectionByNameOrId('accounts'), {});
@@ -639,4 +639,58 @@ test('account deletion cannot orphan a ledger after wholesale is disabled',()=>{
   assert.throws(()=>attempt('account1'),ForbiddenError);
   attempt('account2');
   assert.equal(calls,2);
+});
+
+test('selective directory review, ownership, confirmation, audit and exclusions',()=>{
+  const {rt,route,recordHook}=boot({LOYVERSE_ACCESS_TOKEN:'tok'},[{match:/customers/,reply:()=>({json:{customers:[
+    {id:'A',name:'Café Oro',email:'a@ex.cr',phone_number:'+506 8888 3333',customer_code:'code'},
+    {id:'B',name:'New'},{id:'C',name:'Retail'}]}})}]);
+  const auth=authUser(rt.app,{role:'manager'});
+  const run=(changes,user=auth)=>route('POST','/api/crm/pos/directory').handler(requestEvent({auth:user,body:{changes}})).body;
+  const add=(table,data)=>{const r=new Record(rt.app.findCollectionByNameOrId(table),data);rt.app.save(r);return r;};
+  const a=add('accounts',{name:'Cafe Oro',phone:'8888-3333',pos_code:'CODE'});
+  add('contacts',{account:a.id,email:'A@EX.CR'});
+  assert.equal(run().rows[0].matches[0].reasons.length,4);
+  assert.throws(()=>run([{id:'A',action:'import'}]),/Confirm/);
+  assert.throws(()=>run([{id:'A',action:'exclude'}],authUser(rt.app)),/Manager/);
+  const batch=[{id:'B',action:'import'},{id:'C',action:'exclude'}];
+  run(batch);run(batch);
+  assert.equal(run().rows[2].status,'Excluded');
+  assert.throws(()=>run([{id:'C',action:'import'}]),/Restore/);
+  run([{id:'C',action:'restore'},{id:'A',action:'import',confirm:true}]);
+  assert.equal(run().rows[2].status,'Unlinked');
+  const owner=run().rows[0].owner;
+  assert.equal(rt.app.rows('accounts').length,3);
+  assert.equal(rt.app.rows('contacts').length,2);
+  add('touches',{account:owner,source:'loyverse',type:'order',occurred_at:new Date().toISOString(),amount:35});
+  run([{id:'A',action:'link',target:a.id,owner}]);
+  assert.equal(rt.app.rows('touches')[0].account,a.id);
+  assert.equal(rt.app.findRecordById('accounts',a.id).getFloat('order_total'),35);
+  assert.equal(rt.app.findRecordById('accounts',owner).getFloat('order_total'),0);
+  assert.throws(()=>run([{id:'A',action:'link',target:owner,owner}]),/Ownership/);
+  run([{id:'A',action:'unlink',owner:a.id}]);
+  assert.ok(rt.app.rows('kv').some(r=>r.key.startsWith('pos:audit:') && JSON.parse(r.value).receipt));
+  assert.equal(rt.app.rows('touches').length,0);
+  const pending=add('accounts',{pos_pending:'C'});
+  assert.throws(()=>run([{id:'C',action:'exclude'}]),/ownership/);
+  run([{id:'C',action:'link',target:pending.id}]);
+  assert.equal(run().rows[2].owner,pending.id);
+  const guard=recordHook('onRecordUpdateRequest','accounts')[0];
+  guard(requestEvent({auth,record:a}));
+  a.set('pos_customer_id','fake');
+  assert.throws(()=>guard(requestEvent({auth,record:a})),ForbiddenError);
+});
+
+test('ordinary account writes cannot bypass pending claims or linking controls',()=>{
+  const {rt,recordHook,route}=boot({LOYVERSE_ACCESS_TOKEN:'t'},[{match:/customers/,reply:()=>({json:{customers:[]}})}]);
+  const auth=authUser(rt.app),record=new Record(rt.app.findCollectionByNameOrId('accounts'));
+  const create=recordHook('onRecordCreateRequest','accounts')[0],del=recordHook('onRecordDeleteRequest','accounts')[0];
+  const e=requestEvent({auth,record});
+  create(e);del(e);
+  record.set('pos_pending','missing');
+  assert.throws(()=>create(e),ForbiddenError);
+  assert.throws(()=>del(e),ForbiddenError);
+  rt.app.save(record);
+  const rows=route('POST','/api/crm/pos/directory').handler(requestEvent({auth})).body.rows;
+  assert.equal(rows[0].status,'Potential duplicate');
 });

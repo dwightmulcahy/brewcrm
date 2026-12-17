@@ -2,25 +2,35 @@
 # Empty unless compose.yaml supplies the checkout's .git as the "git" build context
 FROM scratch AS git
 
-FROM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS build
-# PocketBase is fetched from the official PocketBase release and verified against the
-# release's checksums.txt. Bump PB_VERSION deliberately (not tracked by Dependabot).
+FROM --platform=$BUILDPLATFORM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS build
+# The upstream 0.43.1 release binary still bundles x/net v0.63.0.
+# Build the same upstream entry point from checksum-pinned modules.
 ARG PB_VERSION=0.43.1
+ARG BUILDARCH
 ARG TARGETARCH
-# Set by the release workflow (tag without "v") and CI; empty = "dev"
+WORKDIR /runtime
+RUN set -eu; \
+    case "$BUILDARCH" in \
+      amd64) sha=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 ;; \
+      arm64) sha=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb ;; \
+      *) exit 1 ;; \
+    esac; \
+    wget -q "https://dl.google.com/go/go1.27.5.linux-${BUILDARCH}.tar.gz" -O go.tar.gz; \
+    echo "$sha  go.tar.gz" | sha256sum -c -; \
+    tar -C /usr/local -xzf go.tar.gz; \
+    rm go.tar.gz
+ENV PATH="/usr/local/go/bin:${PATH}" GOTOOLCHAIN=local
+COPY scripts/runtime/go.mod scripts/runtime/go.sum ./
+RUN set -eu; \
+    module=ganigeorgiev.com/pocketbase/pocketbase; \
+    test "$(go list -m -f '{{.Version}}' "$module")" = "v$PB_VERSION"; \
+    CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" go build -mod=readonly -trimpath \
+      -ldflags="-s -w -X $module.Version=$PB_VERSION" -o /out/pocketbase "$module/examples/base"; \
+    go mod verify; \
+    go version -m /out/pocketbase | grep -Eq 'dep[[:space:]]+golang.org/x/net[[:space:]]+v0\.64\.0[[:space:]]'
 ARG APP_VERSION=
 ARG GIT_SHA=
 WORKDIR /src
-RUN set -eu; \
-    arch="${TARGETARCH:-amd64}"; \
-    base="https://ganigeorgiev.com/meta/pocketbase/pocketbase/download/v${PB_VERSION}"; \
-    zip="pocketbase_${PB_VERSION}_linux_${arch}.zip"; \
-    wget -q "${base}/${zip}" "${base}/checksums.txt"; \
-    grep " ${zip}\$" checksums.txt > expected.sha256; \
-    test -s expected.sha256; \
-    sha256sum -c expected.sha256; \
-    unzip -q "${zip}" pocketbase -d /out; \
-    chmod 0755 /out/pocketbase
 COPY package.json Dockerfile ./
 COPY scripts ./scripts
 COPY pb_public ./pb_public

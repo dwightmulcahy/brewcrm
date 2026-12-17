@@ -149,3 +149,16 @@ test('deal package estimate migration is additive and rollback preserves legacy 
   m.up(app);assert.ok(fields.getByName('package_estimate'));assert.equal(fields.getByName('package_estimate').max,2000);
   m.down(app);assert.ok(!fields.getByName('package_estimate'));assert.ok(fields.getByName('est_liters_month'));assert.ok(fields.getByName('value'));
 });
+
+test('quarantines duplicate claims before uniqueness, restores unresolved claims on rollback',()=>{
+  const app=makeApp(),sql=[];
+  app.db=()=>({newQuery:q=>({execute:()=>sql.push(q)})});
+  loadMigration('1730700000_init_crm.js').up(app);
+  const m=loadMigration('1731400000_pos_identity.js'), accounts=app.cols.get('accounts');
+  m.up(app);
+  assert.match(sql[0],/HAVING count\(\*\)>1/);
+  assert.match(accounts.indexes.at(-1),/UNIQUE INDEX idx_pos_identity/);
+  m.down(app);
+  assert.match(sql[1],/pos_customer_id=pos_pending/);
+  assert.equal(accounts.fields.getByName('pos_pending'),undefined);
+});
