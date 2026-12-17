@@ -1220,6 +1220,7 @@ route("sales", async () => {
     <label>${tr("POS from")}<input id="since" type="date"></label><label>${tr("POS through")}<input id="until" type="date"></label>
     <button class="btn" id="salesCsv">Monthly sales CSV</button>
     <button class="btn" id="outcomeCsv">Opportunity outcomes CSV</button>
+    ${["administrator","manager"].includes(pb.authStore.record.role)&&commitments.length?'<button class="btn" id="balancesCsv">Current wholesale balances CSV</button>':""}
     </div><details><summary>Product volume CSV</summary>
       <p>Uses the account and date filters above. Unclassified receipts may include wholesale sales.</p>
       <label>Current owner ID<input id="volumeOwner"></label>
@@ -1232,6 +1233,10 @@ route("sales", async () => {
       salesperson:$("#volumeOwner").value.trim(),product:$("#volumeProduct").value,pack:$("#volumePack").value,channel:$("#volumeChannel").value};
     const {csv}=await api("/accounts/transfer",{method:"POST",body});
     downloadCsv("product-volume.csv",csv);
+  });
+  if ($("#balancesCsv")) $("#balancesCsv").onclick=()=>busy($("#balancesCsv"),async()=>{
+    const {csv}=await api("/accounts/transfer",{method:"POST",body:{action:"balance-export",account:$("#customer").value}});
+    downloadCsv("wholesale-balances.csv",csv);
   });
   $("#outcomeCsv").onclick=()=>busy($("#outcomeCsv"),async()=>{
     const body={action:"sales-export",report:"outcomes",account:$("#customer").value,from:$("#since").value,through:$("#until").value};

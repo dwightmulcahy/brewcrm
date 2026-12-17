@@ -175,6 +175,20 @@ function salesExport(db,owner,body) {
 
 function transfer(db,auth,body) {
   const manager = ["manager","administrator"].includes(auth.getString("role"));
+  if (body.action==="balance-export") {
+    if (!manager) throw new ForbiddenError("Manager required");
+    const out=["account_id,quote_id,product,package,currency,outstanding_units,receivable,deposit_to_collect,deposit_held,deposit_to_return,overdue_kegs"];
+    db.runInTransaction(tx=>{
+      const report=require(`${__hooks}/lib/order-ledger.js`).ledger(tx,auth,{kind:"attention",account:body.account});
+      if (!report.items) throw new BadRequestError("Wholesale orders are disabled");
+      for (const row of report.items) {
+        const fields=[row.account,row.quote,row.product,row.pack,row.currency].map(encode);
+        const amounts=[row.due,row.collect,row.held,row.release].map(n=>(n/100).toFixed(2));
+        out.push([...fields,row.remaining,...amounts,row.overdue].join(","));
+      }
+    });
+    return {csv:out.join("\r\n")};
+  }
   if (body.action==="sales-export") {
     let result;
     db.runInTransaction(tx=>{result=salesExport(tx,manager?"":auth.id,body);});

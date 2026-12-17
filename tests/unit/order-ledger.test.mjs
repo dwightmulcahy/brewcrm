@@ -22,6 +22,9 @@ test('wholesale order ledger enforces state, custody, money, idempotency and aut
   const quote=addQuote(), other=addQuote(), can=addQuote('can','USD',2);
   let seq=0;
   const send=(kind,extra={},auth=admin)=>route(requestEvent({auth,body:{quote,kind,key:'fixture-event-'+String(++seq).padStart(8,'0'),...extra}})).body;
+  const exportBalances=auth=>rt.ctx.require(rt.ctx.__hooks+'/lib/transfer.js').transfer(rt.app,auth,{action:'balance-export'}).csv;
+  assert.throws(()=>exportBalances(rep),ForbiddenError);
+  assert.throws(()=>exportBalances(admin),/disabled/);
   assert.equal(send('status').status,'disabled');
   rt.env.WHOLESALE_ORDERS='1';
   assert.throws(()=>send('status',{},rep),ForbiddenError);
@@ -79,6 +82,7 @@ test('wholesale order ledger enforces state, custody, money, idempotency and aut
   assert.throws(()=>send('return',{asset:'KEG-2'}),/not in order custody/);
   assert.equal(send('return',{asset:'KEG-1'}).deposit_minor,0);
   assert.equal(send('attention').items.find(i=>i.quote===quote).release,900);
+  assert.ok(exportBalances(admin).split('\r\n').some(line=>line.includes(quote)&&line.includes(',9.00,9.00,')));
   assert.throws(()=>send('return',{asset:'KEG-1'}),/not in order custody/);
   assert.equal(send('deliver',{...first,quote:other,key:'reuse-delivery-key',receipt:'sale-2'}).delivered,1);
   assert.equal(send('cancel',{quantity:2}).remaining,0);
