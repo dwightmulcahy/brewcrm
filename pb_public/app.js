@@ -935,6 +935,32 @@ function expectedOrder(receipts,cadence,mappings,windowDays) {
     examples:remaining.length,within:remaining.filter(n=>n<=cadence.elapsed+windowDays).length};
 }
 
+function reorderEvidence(receipts,cadence,mappings,horizon) {
+  const rows=receipts.filter(r=>r.amount>0 && Date.parse(r.occurred_at)<=Date.now());
+  const order=expectedOrder(rows,cadence,mappings,horizon);
+  const days=[...new Set(rows.map(r=>purchaseDay(r.occurred_at)))].sort().slice(-6);
+  const products=new Map();
+  for (const r of rows) {
+    const day=purchaseDay(r.occurred_at);
+    if (!days.includes(day)) continue;
+    let lines;
+    try {lines=JSON.parse(r.pos_lines);} catch (_) {continue;}
+    for (const line of Array.isArray(lines)?lines:[]) {
+      const m=mappings.find(line?.variant,day);
+      if (!m?.milliliters || !Number.isFinite(line.quantity) || line.quantity<=0) continue;
+      const key=JSON.stringify([m.product,m.pack,m.milliliters]);
+      const item=products.get(key)||{mapping:m,counts:new Map()};
+      item.counts.set(day,(item.counts.get(day)||0)+line.quantity);
+      products.set(key,item);
+    }
+  }
+  const likely=[...products.values()].filter(p=>p.counts.size>days.length/2).map(p=>{
+    const counts=[...p.counts.values()].sort((a,b)=>a-b);
+    return {mapping:p.mapping,quantity:counts[Math.floor((counts.length-1)/2)],frequency:counts.length,days:days.length};
+  });
+  return {order,likely};
+}
+
 function salesOverview(rows,contacts,id,format,consistent) {
   const current=purchaseDay(new Date().toISOString()).slice(0,7);
   const d=new Date(current+"-01T00:00:00Z");
@@ -1978,7 +2004,8 @@ async function productHistory(account) {
     ${cadence ? `<p>Typical interval ${cadence.typical} days · last purchase ${cadence.elapsed} days ago · ${cadence.confidence} confidence</p>
     <p>Estimated reorder around ${cadence.expected}${cadence.overdue ? " · "+cadence.overdue+" days overdue" : ""}</p>
     <p class="small muted">${cadence.count} purchase days · average interval ${cadence.average.toFixed(1)} days · mean deviation from median ${cadence.variability.toFixed(1)} days. Check open orders and stock before contacting.</p>` :
-    "At least four distinct purchase days are needed to estimate an interval."}</section>
+    "At least four distinct purchase days are needed to estimate an interval."}
+    ${cadence?`<label>Reorder window<select id="reorderWindow">${options([7,14,21,30,60].map(n=>[String(n),n+" days"]))}</select></label><div id="reorderEvidence" aria-live="polite"></div>`:""}</section>
     ${admin && quotes.length ? `<details id="wholesale"><summary>${tr("Wholesale")}</summary>
       <select aria-label="${tr("Quote")}" id="whQuote">${options(quotes.map(q=>[q.id,q.product_name+" × "+q.quantity+" · "+q.id]))}</select>
       <select id="whState">${options([["potential",tr("Potential")],["committed",tr("Committed")],["fulfilled",tr("Fulfilled")],["cancelled",tr("Cancelled")]])}</select>
@@ -1995,6 +2022,16 @@ async function productHistory(account) {
       const result = await api("/product-events",{method:"POST",body:{...data,account}});
       toast(data.currency+" "+(result.total_minor/100).toFixed(2));
     });
+  if (cadence) {
+    const select=$("#reorderWindow",dlg);
+    select.onchange=()=>{
+      const {order,likely}=reorderEvidence(receipts,cadence,mappings,Number(select.value));
+      $("#reorderEvidence",dlg).innerHTML=`<p>${order.examples>=5?order.within+" of "+order.examples+" comparable intervals ended within this window.":"Too few comparable intervals to estimate likelihood."}</p>
+        ${likely.map(p=>`<p>${esc(p.mapping.product_name)} · ${p.quantity} × ${esc(formats[p.mapping.pack])} · ${p.frequency} of ${p.days} recent purchase days</p>`).join("")}
+        <p class="small">Historical patterns only. Check substitutions, closures, commitments and supply.</p>`;
+    };
+    select.onchange();
+  }
   for (const button of $$("#wholesale button",dlg)) button.onclick = () => busy(button,async()=>{
     const id = $("#whQuote",dlg).value;
     const body = button.id === "whSave" ? {id,state:$("#whState",dlg).value,receipt:$("#whReceipt",dlg).value} : {};

@@ -85,6 +85,11 @@ test('overdue contact retains accepted and resolved state across dashboard visit
   await expect(item).toContainText('Frequency fell from 6 to 4');
   await expect(item).toContainText('Mapped volume fell from 12.0 to 8.0 L');
   await expect(item).toContainText('2.0 L');
+  await item.getByRole('link').click();
+  await page.getByRole('button',{name:'Product history'}).click();
+  await expect(page.locator('#reorderEvidence')).toContainText('Recurring IPA · 4 × Draft');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-route=sales]').click();
   await page.locator('#salesOverview summary').click();
   await expect(page.locator('#salesOverview')).toContainText('30 days ·');
   await item.getByText('Accept').click();
