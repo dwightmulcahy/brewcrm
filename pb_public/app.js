@@ -888,13 +888,25 @@ function estimates(deals) {
   return [...totals].map(([code, cents]) => code+" "+(cents/100).toFixed(2)).join(" · ");
 }
 
+async function salesSnapshot() {
+  try {
+    const {pos} = await api("/status",{requestKey:null});
+    if (!pos.last_sync || (pos.job && pos.job.state!=="complete")) return null;
+    return JSON.stringify([pos.last_sync,pos.job?.id]);
+  } catch (_) { return null; }
+}
+
 route("sales", async () => {
+  const before = await salesSnapshot();
   const [accounts, deals, orders] = await Promise.all([
     pb.collection("accounts").getFullList({ sort: "name", fields: "id,name,last_order_at,next_followup_at" }),
     pb.collection("deals").getFullList({ fields: "account,stage,value,currency,stage_changed_at,stage_history,next_followup_at" }),
     pb.collection("touches").getFullList({ filter: "type = 'order'", fields: "account,external_id,occurred_at,amount" }),
   ]);
-  app.innerHTML = `<h1>${tr("Sales dashboard")}</h1><div class="sales-grid">
+  const consistent = before && before===await salesSnapshot();
+  app.innerHTML = `<h1>${tr("Sales dashboard")}</h1>
+    ${consistent ? "" : '<p role="alert">POS totals may be incomplete. Check <a href="#/settings">sync status</a> and reload after a successful sync.</p>'}
+    <div class="sales-grid">
     <label>${tr("Account filter")}<select id="customer"><option value="">${tr("All accounts")}</option>${accounts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
     <label>${tr("POS from")}<input id="since" type="date"></label><label>${tr("POS through")}<input id="until" type="date"></label>
     </div><div id="metrics" aria-live="polite"></div>`;
