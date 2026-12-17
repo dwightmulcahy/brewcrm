@@ -1037,7 +1037,7 @@ function reorderContacts(accounts,orders,events,deals,mappings) {
     if (!p || p.typical-p.elapsed>30) continue;
     const cycle="reorder:"+receipts.map(r=>purchaseDay(r.occurred_at)).sort().at(-1);
     const last=latest.get(a.id+":"+cycle);
-    if (last && (["resolve","dismiss"].includes(last.action) || last.until>Date.now())) continue;
+    if (last && (["resolve","dismiss","stock-lost"].includes(last.action) || last.until>Date.now())) continue;
     const reasons=accountSignals(all,mappings,terms.get(a.id)||[],p,STATUS.currency);
     const health=customerHealth(all,p,STATUS.health_weights);
     contacts.push({a,p,cycle,last,reasons,health,order:expectedOrder(receipts,p,mappings,7)});
@@ -1058,7 +1058,7 @@ function contactPanel(contacts,events,account) {
       ${reasons.map(reason=>`<p>${esc(reason)}</p>`).join("")}
       <p>Typical purchase · ${esc(fmtMoney(order.cents/100))}${order.liters===null?"":" · "+order.liters.toFixed(1)+" L"}
       ${order.examples>=5?" · "+order.within+" of "+order.examples+" comparable intervals ended within the next week":""}</p>
-      <div class="toolbar">${[["accept","Accept"],["snooze","Snooze 7 days"],["dismiss","Dismiss"],["resolve","Resolve"]].map(([action,label])=>
+      <div class="toolbar">${[["accept","Accept"],["snooze","Snooze 7 days"],["dismiss","Dismiss"],["resolve","Resolve"],["stock-delay","Stock delay · 7 days"],["stock-lost","Lost to shortage"]].map(([action,label])=>
         `<button data-follow="${action}" data-account="${a.id}" data-cycle="${cycle}" data-sequence="${last?.sequence||0}" ${action==="accept" && last?.action==="accept"?"disabled":""}>${label}</button>`).join("")}</div></div></article>`).join("")}
     ${history.length?`<details><summary>Decision history</summary>${history.sort((a,b)=>b.at.localeCompare(a.at)).map(e=>`<p>${esc(e.at)} · <a href="#/account/${esc(e.account)}">${esc(e.account)}</a> · ${esc(e.action)} · ${esc(e.actor)}</p>`).join("")}</details>`:""}</section>`;
 }
@@ -1139,6 +1139,7 @@ route("sales", async () => {
     <label>${tr("Account filter")}<select id="customer"><option value="">${tr("All accounts")}</option>${accounts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
     <label>${tr("POS from")}<input id="since" type="date"></label><label>${tr("POS through")}<input id="until" type="date"></label>
     <button class="btn" id="salesCsv">Monthly sales CSV</button>
+    <button class="btn" id="outcomeCsv">Opportunity outcomes CSV</button>
     </div><details><summary>Product volume CSV</summary>
       <p>Uses the account and date filters above. Unclassified receipts may include wholesale sales.</p>
       <label>Current owner ID<input id="volumeOwner"></label>
@@ -1151,6 +1152,11 @@ route("sales", async () => {
       salesperson:$("#volumeOwner").value.trim(),product:$("#volumeProduct").value,pack:$("#volumePack").value,channel:$("#volumeChannel").value};
     const {csv}=await api("/accounts/transfer",{method:"POST",body});
     downloadCsv("product-volume.csv",csv);
+  });
+  $("#outcomeCsv").onclick=()=>busy($("#outcomeCsv"),async()=>{
+    const body={action:"sales-export",report:"outcomes",account:$("#customer").value,from:$("#since").value,through:$("#until").value};
+    const {csv}=await api("/accounts/transfer",{method:"POST",body});
+    downloadCsv("opportunity-outcomes.csv",csv);
   });
   $("#salesCsv").onclick=()=>busy($("#salesCsv"),async()=>{
     const body={action:"sales-export",account:$("#customer").value,from:$("#since").value,through:$("#until").value};

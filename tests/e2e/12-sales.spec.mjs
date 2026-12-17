@@ -98,6 +98,14 @@ test('overdue contact retains accepted and resolved state across dashboard visit
   await expect(item).toHaveCount(0);
   await panel.locator('summary').click();
   await expect(panel.locator('details')).toContainText('resolve');
+  const download=page.waitForEvent('download');
+  await page.locator('#outcomeCsv').click();
+  const file=await download;
+  const csv=await (await import('node:fs/promises')).readFile(await file.path(),'utf8');
+  expect(csv).toMatch(/Overdue cafe.*resolve.*pending/);
+  await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Follow-up sale',external_id:'loyverse:converted',amount:15,occurred_at:new Date().toISOString()},'super');
+  const report=await api.call('POST','/api/crm/accounts/transfer',{action:'sales-export',report:'outcomes',account:account.id});
+  expect(report.csv).toMatch(/Overdue cafe.*resolve.*observed/);
 });
 
 test('reactivation prompts are snoozed for an inactive purchase cycle',async({page,api})=>{

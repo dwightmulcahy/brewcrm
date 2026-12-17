@@ -8,7 +8,7 @@ function opportunities(auth,body) {
       .map(r=>({account:r.getString("account"),cycle:r.getString("cycle"),action:r.getString("action"),
         sequence:r.getFloat("sequence"),until:r.getFloat("until_ms"),actor:r.getString("actor"),at:r.getString("created")}));
   }
-  if (!["accept","dismiss","resolve","snooze"].includes(action) || !/^reorder:\d{4}-\d\d-\d\d$/.test(cycle))
+  if (!["accept","dismiss","resolve","snooze","stock-delay","stock-lost"].includes(action) || !/^reorder:\d{4}-\d\d-\d\d$/.test(cycle))
     throw new BadRequestError("Invalid opportunity action");
   $app.runInTransaction(tx=>{
     const a=tx.findRecordById("accounts",account);
@@ -17,11 +17,11 @@ function opportunities(auth,body) {
     if (!sales.length || cycle!=="reorder:"+new Date(Date.parse(sales[0].getString("occurred_at"))-21600000).toISOString().slice(0,10))
       throw new BadRequestError("Purchase history changed. Refresh sales.");
     const last=tx.findRecordsByFilter("opportunity_events","account = {:account} && cycle = {:cycle}","-sequence",1,0,{account,cycle})[0];
-    if ((last?last.getFloat("sequence"):0)!==sequence || (last && ["resolve","dismiss"].includes(last.getString("action"))))
+    if ((last?last.getFloat("sequence"):0)!==sequence || (last && ["resolve","dismiss","stock-lost"].includes(last.getString("action"))))
       throw new BadRequestError("Opportunity changed. Refresh sales.");
     const event=new Record(tx.findCollectionByNameOrId("opportunity_events"));
     const values={account,cycle,action,sequence:sequence+1,actor:auth.id,owner:a.getString("owner"),
-      until_ms:action==="snooze"?Date.now()+7*86400000:0};
+      until_ms:["snooze","stock-delay"].includes(action)?Date.now()+7*86400000:0};
     for (const key of Object.keys(values)) event.set(key,values[key]);
     tx.save(event);
   });
