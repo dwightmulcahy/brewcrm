@@ -13,7 +13,7 @@ function save(rt, col, data) {
 }
 
 describe('Loyverse customers', () => {
-  test('pages, filters by any field, maps fields, caps at 50', () => {
+  test('pages, filters by any field, maps fields, returns more than 50', () => {
     const rt = createRuntime({ env, routes: [{ match: 'http://loy/v1.0/customers', reply: (cfg) => {
       const cursor = new URL(cfg.url).searchParams.get('cursor');
       if (!cursor) return { json: { customers: [{ id: 'C1', name: 'Bar La Esquina', email: 'o@bar.cr', phone_number: '+506 8888', customer_code: 'B01', total_visits: 3, last_visit: '2026-10-01' }], cursor: 'c2' } };
@@ -28,9 +28,9 @@ describe('Loyverse customers', () => {
     assert.deepEqual(crm.loyverseCustomers('8888').map((c) => c.id), ['C1']);
     assert.deepEqual(crm.loyverseCustomers(null).length, 4);
 
-    const many = createRuntime({ env, routes: [{ match: /customers/, reply: () => ({ json: { customers: Array.from({ length: 60 }, (_, i) => ({ id: 'X' + i, name: 'n' + i })), cursor: 'more' } }) }] });
-    assert.strictEqual(many.lib().loyverseCustomers('').length, 50);
-    assert.strictEqual(many.httpCalls.length, 1, 'stops paging once 50 are found');
+    const many = createRuntime({ env, routes: [{ match: /customers/, reply: () => ({ json: { customers: Array.from({ length: 60 }, (_, i) => ({ id: 'X' + i, name: 'n' + i })) } }) }] });
+    assert.strictEqual(many.lib().loyverseCustomers('').length, 60);
+    assert.strictEqual(many.httpCalls.length, 1, 'completes page');
   });
 
   test('retries 429 with backoff, explains 401/402/other errors and network failures', () => {
@@ -47,7 +47,7 @@ describe('Loyverse customers', () => {
     assert.throws(() => createRuntime({ env }).lib().loyverseCustomers(''), /Could not reach Loyverse/);
     assert.throws(() => createRuntime().lib().loyverseCustomers(''), /LOYVERSE_ACCESS_TOKEN is not set/);
     const empty = createRuntime({ env, routes: [{ match: /customers/, reply: () => ({}) }] });
-    assert.deepEqual(empty.lib().loyverseCustomers(''), []);
+    assert.throws(()=>empty.lib().loyverseCustomers(''), /Malformed/);
   });
 });
 
@@ -123,15 +123,15 @@ describe('Loyverse sync', () => {
     assert.ok(d.stage_changed_at);
   });
 
-  test('stops after 400 pages and tolerates empty responses', () => {
-    const rt = createRuntime({ env, routes: [{ match: /receipts/, reply: () => ({ json: { cursor: 'again' } }) }] });
+  test('rejects cursor cycles and missing receipts', () => {
+    const rt = createRuntime({ env, routes: [{ match: /receipts/, reply: () => ({ json: { receipts: [], cursor: 'again' } }) }] });
     save(rt, 'accounts', { pos_customer_id: 'C1', pos_backfilled: true });
     const watermark=iso(DAY); rt.lib().kvSet('loyverse:watermark', watermark);
     assert.throws(()=>rt.lib().loyverseSync(),/Incomplete Loyverse/);
     assert.equal(rt.lib().kvGet('loyverse:watermark',''),watermark);
     const rt2 = createRuntime({ env, routes: [{ match: /receipts/, reply: () => ({}) }] });
     save(rt2, 'accounts', { pos_customer_id: 'C1' });
-    assert.strictEqual(rt2.lib().loyverseSync().scanned, 0);
+    assert.throws(()=>rt2.lib().loyverseSync(), /Malformed/);
   });
 });
 
@@ -230,4 +230,36 @@ test('receipt corrections remove stale matches even after losing the customer li
   assert.equal(rt.app.rows('touches')[0].source,'manual');
   receipts=[{...sale,receipt_number:''}];
   assert.throws(sync,/Missing Loyverse/);
+});
+
+test('expired leases recover, active leases reject overlap, account refresh isolates watermark',()=>{
+  let attempts=0;
+  const rt=createRuntime({env,routes:[{match:/receipts/,reply:()=>++attempts===1?{status:503}:{json:{receipts:[]}}}]});
+  const a=save(rt,'accounts',{pos_customer_id:'A'});
+  save(rt,'accounts',{pos_customer_id:'B'});
+  const crm=rt.lib();
+  crm.kvSet('loyverse:job',{state:'running',expires:Date.now()+30000});
+  assert.throws(()=>crm.loyverseSync(),/lease/);
+  crm.kvSet('loyverse:job',{state:'running',expires:1});
+  assert.equal(crm.loyverseSync({account:a.id}).updated,1);
+  assert.equal(attempts,2);
+  assert.equal(crm.kvGet('loyverse:watermark','unset'),'unset');
+  assert.equal(crm.kvGet('loyverse:job').state,'complete');
+  assert.equal(crm.loyverseSync({full:true}).updated,2);
+});
+
+test('ownership changes during a provider call fence the page and leave it replayable',()=>{
+  let change=true;
+  const rt=createRuntime({env,routes:[{match:/receipts/,reply:()=>{
+    if(change){a.set('pos_customer_id','B');rt.app.save(a);change=false;}
+    return {json:{receipts:[{receipt_number:'move',customer_id:'B',total_money:15,receipt_date:iso(DAY)}]}};
+  }}]});
+  const a=save(rt,'accounts',{pos_customer_id:'A'});
+  const crm=rt.lib();
+  assert.throws(()=>crm.loyverseSync(),/Ownership changed/);
+  assert.equal(crm.kvGet('loyverse:job').state,'failed');
+  assert.equal(crm.kvGet('loyverse:watermark','unset'),'unset');
+  assert.equal(rt.app.rows('touches').length,0);
+  assert.equal(crm.loyverseSync().created,1);
+  assert.equal(rt.app.rows('accounts')[0].order_total,15);
 });

@@ -64,6 +64,13 @@ function transfer(db,auth,body) {
       if (!into.getString(key) && from.getString(key)) into.set(key,from.getString(key));
     }
     into.set("notes",[into.getString("notes"),from.getString("notes")].filter(Boolean).join("\n"));
+    if (from.getString("pos_pending") || into.getString("pos_pending")) throw new BadRequestError("Resolve pending claims first");
+    if (from.getString("pos_customer_id")) {
+      require(`${__hooks}/lib/directory.js`).journal(db,auth.id,{action:"merge",id:from.getString("pos_customer_id"),from:from.id,target:into.id});
+      into.set("pos_code",from.getString("pos_code"));
+      from.set("pos_customer_id","");
+      db.save(from);
+    }
     db.save(into);
     for (const name of ["contacts","deals","touches","leads","product_events"]) {
       for (const row of related(db,name,from.id)) {
@@ -72,6 +79,7 @@ function transfer(db,auth,body) {
       }
     }
     db.delete(from);
+    if (into.getString("pos_customer_id")) require(`${__hooks}/lib/loyverse.js`).recalculate(db,into.id,false);
     return {id:into.id};
   }
   if (!["preview","import"].includes(body.action)) throw new BadRequestError("Unknown action");

@@ -239,10 +239,33 @@ routerAdd("GET", "/api/crm/pos/customers", (e) => {
   return e.json(200, crm.loyverseCustomers(e.request.url.query().get("q")));
 }, $apis.requireAuth());
 
+routerAdd("POST", "/api/crm/pos/directory", e => {
+  const crm = require(`${__hooks}/lib/crm.js`);
+  crm.requireActive(e);
+  return e.json(200, require(`${__hooks}/lib/directory.js`).directory(e.auth,e.requestInfo().body));
+}, $apis.requireAuth());
+
+onRecordCreateRequest(e=>{
+  if (e.auth.collection().name==="users" && ["pos_customer_id","pos_code","pos_pending","pos_backfilled"].some(k=>e.record.get(k))) throw new ForbiddenError("Use the Loyverse directory");
+  e.next();
+}, "accounts");
+
+onRecordDeleteRequest(e=>{
+  if (e.record.getString("pos_customer_id") || e.record.getString("pos_pending")) throw new ForbiddenError("Resolve or unlink this customer first");
+  e.next();
+}, "accounts");
+
+onRecordUpdateRequest(e=>{
+  for (const key of ["pos_customer_id","pos_code","pos_pending","pos_backfilled","order_count","order_total","last_order_at"]) {
+    if (e.record.original().getString(key)!==e.record.getString(key)) throw new ForbiddenError("Use the Loyverse directory");
+  }
+  e.next();
+}, "accounts");
+
 routerAdd("POST", "/api/crm/sync/pos", (e) => {
   const crm = require(`${__hooks}/lib/crm.js`);
   crm.requireActive(e);
-  return e.json(200, crm.loyverseSync());
+  return e.json(200, crm.loyverseSync(e.requestInfo().body));
 }, $apis.requireAuth());
 
 // ---------------------------------------------------------------- record hooks

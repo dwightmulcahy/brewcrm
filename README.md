@@ -127,6 +127,8 @@ Logged: messages where a contact's email is the sender or a recipient (first syn
 
 ## Loyverse POS
 
+See [customer review, duplicate resolution and sync recovery](docs/LOYVERSE.md).
+
 1. Loyverse Back Office → **Access tokens** → **+ Add access token** → `LOYVERSE_ACCESS_TOKEN`.
    The API may require the Integrations add-on on your plan; a "402" error in sync means that.
 2. Each wholesale buyer must exist under **Customers** and be **added to the ticket** at sale time. Receipts without a customer are ignored.
