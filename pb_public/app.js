@@ -988,6 +988,28 @@ function salesOverview(rows,contacts,id,format,consistent) {
       ${pb.authStore.record.role==="administrator"?'<button class="btn" data-reorder-stock>Compare recurring products with stock</button><div role="status"></div>':""}</details>`:""}</section>`;
 }
 
+function paceRows(accounts,deals,overview,day,currency) {
+  const month=day.slice(0,7),groups=new Map();
+  const actual=new Map(overview.map(row=>[row.account,row.months.get(month)]));
+  for (const d of deals) {
+    if (!groups.has(d.account)) groups.set(d.account,[]);
+    groups.get(d.account).push(d);
+  }
+  function values(metric,scale) {
+    if (!metric) return ["","","","","","unavailable"];
+    const ratio=metric.value/metric.expected;
+    const status=Number(day.slice(-2))<8?"early":ratio<0.7?"below":ratio>1.3?"above":"on-pace";
+    return [metric.goal,metric.value,metric.expected,metric.remaining].map(n=>(n/scale).toFixed(2)).concat(metric.achieved.toFixed(1),status);
+  }
+  const rows=[];
+  for (const a of accounts) {
+    const p=monthPace(groups.get(a.id)||[],actual.get(a.id),currency,day);
+    if (!p.active.length) continue;
+    rows.push([day,a.id,a.owner,/^[A-Z]{3}$/.test(currency)?currency:"",...values(p.volume,1),...values(p.revenue,100)]);
+  }
+  return rows;
+}
+
 function backtestRows(orders,accounts,from,through,now=Date.now()) {
   const days=new Map(),out=[];
   for (const r of orders) {
@@ -1280,6 +1302,7 @@ route("sales", async () => {
     <label>${tr("Account filter")}<select id="customer"><option value="">${tr("All accounts")}</option>${accounts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
     <label>${tr("POS from")}<input id="since" type="date"></label><label>${tr("POS through")}<input id="until" type="date"></label>
     ${consistent?'<button class="btn" id="accuracyCsv">Reorder accuracy CSV</button>':""}
+    ${consistent?'<button class="btn" id="paceCsv">Current deal pace CSV</button>':""}
     <button class="btn" id="salesCsv">Monthly sales CSV</button>
     <button class="btn" id="outcomeCsv">Opportunity outcomes CSV</button>
     ${["administrator","manager"].includes(pb.authStore.record.role)&&commitments.length?'<button class="btn" id="balancesCsv">Current wholesale balances CSV</button>':""}
@@ -1310,6 +1333,12 @@ route("sales", async () => {
     const {csv}=await api("/accounts/transfer",{method:"POST",body});
     downloadCsv("monthly-sales.csv",csv);
   });
+  if ($("#paceCsv")) $("#paceCsv").onclick=()=>{
+    const id=$("#customer").value;
+    const rows=paceRows(accounts.filter(a=>!id||a.id===id),deals,overview,purchaseDay(new Date().toISOString()),STATUS.currency);
+    const header="as_of,account_id,current_owner,currency,target_l,actual_l,expected_l,remaining_l,volume_pct,volume_pace,target_revenue,actual_revenue,expected_revenue,remaining_revenue,revenue_pct,revenue_pace";
+    downloadCsv("current-deal-pace.csv",[header,...rows.map(r=>r.join(","))].join("\r\n"));
+  };
   if ($("#accuracyCsv")) $("#accuracyCsv").onclick=()=>{
     const id=$("#customer").value,from=$("#since").value,through=$("#until").value;
     if (from && through && from>through) return toast(tr("Choose a start date on or before the end date."));

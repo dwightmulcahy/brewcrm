@@ -12,3 +12,15 @@ test('walk-forward reporting keeps training dates outside the filter and exclude
   assert.equal(report(rows.reverse(),accounts,'','',now)[0].join(','),'own,rep,2,0.50,1.00,0.50');
   assert.equal(report(rows,[],null,null,now).length,0);
 });
+
+const pace=runInNewContext(src.slice(src.indexOf('function monthPace('),src.indexOf('function historicalPace('))+src.slice(src.indexOf('function paceRows('),src.indexOf('function backtestRows('))+'\npaceRows');
+test('pace report flags deviations only after a week and withholds unsupported comparisons',()=>{
+  const deal={account:'a',value:200,currency:'CRC',est_liters_month:100};
+  const run=(day,unknown=false,currency='CRC')=>pace([{id:'a',owner:'o'},{id:'b'}],[deal],[{account:'a',months:new Map([['2026-04',{net:5000,liters:90,unknown}]])}],day,currency);
+  assert.equal(run('2026-04-01')[0].at(-1),'early');
+  const rows=run('2026-04-15');
+  assert.equal(rows.length,1);
+  assert.equal(rows[0][9],'above');
+  assert.equal(rows[0].at(-1),'below');
+  assert.equal(run('2026-04-15',true,'USD')[0].filter(n=>n==='unavailable').length,2);
+});
