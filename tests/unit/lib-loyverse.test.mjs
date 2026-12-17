@@ -263,3 +263,20 @@ test('ownership changes during a provider call fence the page and leave it repla
   assert.equal(crm.loyverseSync().created,1);
   assert.equal(rt.app.rows('accounts')[0].order_total,15);
 });
+
+test('final totals, success markers and completed lease share one transaction',()=>{
+  const rt=createRuntime({env,routes:[{match:/receipts/,reply:()=>({json:{receipts:[]}})}]});
+  const account=save(rt,'accounts',{pos_customer_id:'A'});
+  const batches=[];
+  rt.app.runInTransaction=fn=>{
+    const writes=[];
+    batches.push(writes);
+    fn({...rt.app,save(row){
+      writes.push(row.id===account.id?'account':row.getString('key'));
+      rt.app.save(row);
+    }});
+  };
+  rt.lib().loyverseSync();
+  assert.deepEqual(batches.at(-1),['loyverse:job','account','loyverse:watermark','loyverse:last_sync','loyverse:job']);
+  assert.equal(rt.lib().kvGet('loyverse:job').state,'complete');
+});

@@ -97,18 +97,18 @@ function kvGet(key, def) {
   try { return JSON.parse(raw); } catch (_) { return def; }
 }
 
-function kvSet(key, value) {
+function kvSet(key, value, db = $app) {
   let r;
   try {
-    r = $app.findFirstRecordByData("kv", "key", key);
+    r = db.findFirstRecordByData("kv", "key", key);
   } catch (_) {
-    r = new Record($app.findCollectionByNameOrId("kv"));
+    r = new Record(db.findCollectionByNameOrId("kv"));
     r.set("key", key);
   }
   r.set("value", key === TOKEN_KEY || key.startsWith("google:tokens:")
     ? ENCRYPTED_PREFIX + $security.encrypt(JSON.stringify(value), credentialKey())
     : JSON.stringify(value));
-  $app.save(r);
+  db.save(r);
 }
 
 function kvDel(key) {
