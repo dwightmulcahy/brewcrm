@@ -2488,7 +2488,8 @@ route("settings", async (_, qs) => {
         ${s.pos?.configured ? `<p>${tr("Configured. Receipts for linked accounts sync every hour.")}</p>` : envWarning(["LOYVERSE_ACCESS_TOKEN"], tr("pull order history"))}
         <p class="small muted">${tr("Last sync:")} ${esc(ago(s.pos?.last_sync))} · ${spanish ? `Inactividad tras ${s.dormant_days} días sin pedidos.` : `Deals go dormant after ${s.dormant_days} days without an order.`}</p>
         ${s.pos?.configured ? `<p class="small">Next scheduled scan · ${esc(nextSync.toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit"}))}</p>` : ""}
-        ${s.pos?.job ? `<p>${s.pos.job.account ? "Account refresh" : s.pos.job.full ? "Lookback reconciliation" : "Scheduled or manual scan"} · ${esc(s.pos.job.customers ?? "—")} customers in scope</p>
+        ${s.pos?.job ? `<p>${s.pos.job.account ? "Account refresh" : s.pos.job.full ? "Lookback reconciliation" : "Scheduled or manual scan"} · ${esc(s.pos.job.customers ?? "—")} customers in scope · ${esc(s.pos.job.processedCustomers ?? 0)} totals refreshed</p>
+        ${s.pos.job.failedRecords ? `<p>Stopped at receipt ${esc(s.pos.job.recordPosition)}. One record failed. The page was rolled back.</p>` : ""}
         <p role="status">${esc(s.pos.job.state==="running" && s.pos.job.expires<Date.now() ? "Interrupted" : s.pos.job.state)} · ${s.pos.job.pages} pages · ${s.pos.job.scanned} receipts</p>` : ""}
         ${s.pos?.job?.guidance ? `<p role="alert">${esc(s.pos.job.guidance)}</p>` : ""}
         ${s.pos?.pendingGlobal ? "<p>Incomplete scan. Sync now will replay the unfinished window.</p>" : ""}

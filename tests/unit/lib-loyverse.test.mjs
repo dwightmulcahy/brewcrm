@@ -290,6 +290,8 @@ test('invalid linked amounts leave committed progress intact and the watermark u
     assert.throws(()=>crm.loyverseSync(),/Invalid Loyverse receipt amount/);
     const job=crm.kvGet('loyverse:job');
     assert.deepEqual([job.state,job.pages,job.scanned],['failed',1,0]);
+    assert.equal(job.failedRecords,1);
+    assert.equal(job.recordPosition,1);
     assert.equal(crm.kvGet('loyverse:watermark','unset'),'unset');
   }
 });
@@ -342,5 +344,20 @@ test('failed jobs report bounded remediation without provider data',()=>{
     const job=crm.kvGet('loyverse:job');
     assert.match(job.guidance,pattern);
     assert.doesNotMatch(JSON.stringify(job),/private-payload/);
+  }
+});
+
+test('invalid cursors fail before publishing a receipt page and retries count finalized customers',()=>{
+  for(const cursor of ['  ','x '.trimStart(),'x'.repeat(4097)]){
+    const rt=createRuntime({env,routes:[{match:/receipts/,reply:(_cfg,n)=>({json:{receipts:[],cursor:n===1?cursor:''}})}]});
+    save(rt,'accounts',{pos_customer_id:'A'});
+    const crm=rt.lib();
+    assert.throws(()=>crm.loyverseSync(),/Malformed/);
+    const job=crm.kvGet('loyverse:job');
+    assert.equal(job.failedRecords,0);
+    assert.equal(job.pages,0);
+    assert.equal(crm.kvGet('loyverse:watermark','unset'),'unset');
+    crm.loyverseSync();
+    assert.equal(crm.kvGet('loyverse:job').processedCustomers,1);
   }
 });
