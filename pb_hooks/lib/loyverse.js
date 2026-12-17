@@ -41,7 +41,7 @@ function loyGet(path, params) {
     const rows = data[path.slice(1)];
     if (typeof data !== "object" || Array.isArray(data) ||
         (!Array.isArray(rows) || rows.some(row => !row || typeof row !== "object" || Array.isArray(row))) ||
-        (data.cursor != null && typeof data.cursor !== "string")) {
+        (data.cursor != null && (typeof data.cursor !== "string" || data.cursor.trim()!==data.cursor || data.cursor.length>4096))) {
       throw new BadRequestError("Malformed Loyverse response for " + path);
     }
     return data;
@@ -150,6 +150,7 @@ function loyverseSync(options={}) {
     return scan(job);
   } catch (err) {
     job.state = "failed";
+    job.failedRecords = job.recordPosition ? 1 : 0;
     // Only persist fixed guidance, never provider payloads or exception details.
     const message = String(err.message || err);
     job.guidance = /401|402/.test(message) ? "Check Loyverse credentials and integration subscription."
@@ -229,6 +230,7 @@ function scan(job) {
       checkOwners(tx);
       for (const r of data.receipts || []) {
         scanned++;
+        job.recordPosition=scanned;
         const accId = r.customer_id && byCust[r.customer_id];
         if (!String(r.receipt_number ?? "").trim()) throw new Error("Missing Loyverse receipt number");
         const ext = "loyverse:" + r.receipt_number;
@@ -270,6 +272,7 @@ function scan(job) {
         tx.save(t);
         if (isNew) created++; else updatedTouches++;
       }
+      delete job.recordPosition;
     });
     job.pages=pages;
     job.scanned=scanned;
@@ -292,6 +295,7 @@ function scan(job) {
       kvSet("loyverse:watermark", startedAt, tx);
       kvSet("loyverse:last_sync", Date.now(), tx);
     }
+    job.processedCustomers=updated;
     kvSet(checkpoint,"",tx);
     completeSync(tx,job);
   });
