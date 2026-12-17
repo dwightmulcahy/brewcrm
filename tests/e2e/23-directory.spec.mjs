@@ -57,6 +57,9 @@ test('review multiple pages, exclude and restore, import, reassign and refresh',
   await page.goto('/#/settings');
   await page.locator('#posFull').click();
   await expect(page.locator('.panel').filter({hasText:'Loyverse POS'})).toContainText('3 receipts');
+  page.once('dialog',d=>d.accept());
+  await page.locator('#posAll').click();
+  await expect(page.locator('.panel').filter({hasText:'Loyverse POS'})).toContainText('All available history');
 });
 
 test('admin cancels the displayed job and sees the recovery action',async({page})=>{

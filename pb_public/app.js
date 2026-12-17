@@ -2510,13 +2510,14 @@ route("settings", async (_, qs) => {
         ${s.pos?.configured ? `<p>${tr("Configured. Receipts for linked accounts sync every hour.")}</p>` : envWarning(["LOYVERSE_ACCESS_TOKEN"], tr("pull order history"))}
         <p class="small muted">${tr("Last sync:")} ${esc(ago(s.pos?.last_sync))} · ${spanish ? `Inactividad tras ${s.dormant_days} días sin pedidos.` : `Deals go dormant after ${s.dormant_days} days without an order.`}</p>
         ${s.pos?.configured ? `<p class="small">Next scheduled scan · ${esc(nextSync.toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit"}))}</p>` : ""}
-        ${s.pos?.job ? `<p>${s.pos.job.account ? "Account refresh" : s.pos.job.full ? "Lookback reconciliation" : "Scheduled or manual scan"} · ${esc(s.pos.job.customers ?? "—")} customers in scope · ${esc(s.pos.job.processedCustomers ?? 0)} totals refreshed</p>
+        ${s.pos?.job ? `<p>${s.pos.job.account ? "Account refresh" : s.pos.job.allHistory ? "All available history" : s.pos.job.full ? "Lookback reconciliation" : "Scheduled or manual scan"} · ${esc(s.pos.job.customers ?? "—")} customers in scope · ${esc(s.pos.job.processedCustomers ?? 0)} totals refreshed</p>
         ${s.pos.job.failedRecords ? `<p>Stopped at receipt ${esc(s.pos.job.recordPosition)}. One record failed. The page was rolled back.</p>` : ""}
         <p role="status">${esc(s.pos.job.state==="running" && s.pos.job.expires<Date.now() ? "Interrupted" : s.pos.job.state)} · ${s.pos.job.pages} pages · ${s.pos.job.scanned} receipts</p>` : ""}
         ${s.pos?.job?.guidance ? `<p role="alert">${esc(s.pos.job.guidance)}</p>` : ""}
         ${s.pos?.pendingGlobal ? "<p>Incomplete scan. Sync now will replay the unfinished window.</p>" : ""}
         ${s.pos?.job?.state==="running" && pb.authStore.record.role==="administrator" ? '<button class="btn" id="posCancel">Cancel sync</button>' : ""}
         ${s.pos?.job?.state==="cancelled" ? '<p>Earlier pages may be saved. Run Sync now to refresh totals.</p>' : ""}
+        ${s.pos?.configured && pb.authStore.record.role==="administrator" ? '<button class="btn" id="posAll">Reconcile all available history</button>' : ""}
         <button class="btn" id="posFull" ${s.pos?.configured ? "" : "disabled"}>Reconcile lookback</button>
         <button class="btn" id="sqSync" ${s.pos?.configured ? "" : "disabled"}>${tr("Sync now")}</button>
       </section>
@@ -2571,6 +2572,11 @@ route("settings", async (_, qs) => {
   const sq = $("#sqSync");
   if ($("#posCancel")) $("#posCancel").onclick=async()=>{
     await busy($("#posCancel"),()=>api("/sync/pos/cancel",{method:"POST",body:{id:s.pos.job.id}}));
+    render();
+  };
+  if ($("#posAll")) $("#posAll").onclick=async()=>{
+    if (!confirm("Scan all available Loyverse receipts? This may take several minutes.")) return;
+    await busy($("#posAll"),()=>api("/sync/pos",{method:"POST",body:{allHistory:true}}));
     render();
   };
   if ($("#posFull")) $("#posFull").onclick=async()=>{await busy($("#posFull"),()=>api("/sync/pos",{method:"POST",body:{full:true}}));render();};

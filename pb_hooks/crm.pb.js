@@ -279,7 +279,9 @@ routerAdd("POST", "/api/crm/sync/pos/cancel", e=>{
 routerAdd("POST", "/api/crm/sync/pos", (e) => {
   const crm = require(`${__hooks}/lib/crm.js`);
   crm.requireActive(e);
-  return e.json(200, crm.loyverseSync(e.requestInfo().body));
+  const options=e.requestInfo().body || {};
+  if (options.allHistory===true) crm.requireAdministrator(e);
+  return e.json(200, crm.loyverseSync(options));
 }, $apis.requireAuth());
 
 // ---------------------------------------------------------------- record hooks

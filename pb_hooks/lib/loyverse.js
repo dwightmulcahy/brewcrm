@@ -143,8 +143,9 @@ function lease(db, job, acquire) {
 
 function loyverseSync(options={}) {
   if (!env("LOYVERSE_ACCESS_TOKEN", "")) return { skipped: "loyverse not configured" };
+  if (options.allHistory===true && options.account) throw new BadRequestError("Choose account refresh or all history");
   const job = {id:$security.randomString(24),state:"running",started:Date.now(),pages:0,scanned:0,
-    account:options.account || "",full:options.full===true};
+    account:options.account || "",allHistory:options.allHistory===true,full:options.full===true || options.allHistory===true};
   $app.runInTransaction(db=>lease(db,job,true));
   try {
     return scan(job);
@@ -196,7 +197,7 @@ function scan(job) {
   }
   const lookbackDays = Number(env("LOYVERSE_LOOKBACK_DAYS", "365"));
   if (!Number.isSafeInteger(lookbackDays) || lookbackDays<1) throw new Error("Invalid LOYVERSE_LOOKBACK_DAYS");
-  const backfillFrom = new Date(Date.now() - lookbackDays * 86400000).toISOString();
+  const backfillFrom = job.allHistory ? new Date(0).toISOString() : new Date(Date.now() - lookbackDays * 86400000).toISOString();
   const watermark = kvGet("loyverse:watermark", "");
   // new links need a scan of the full lookback window; otherwise only changes since last sync (1h overlap)
   const incremental = watermark && new Date(Date.parse(watermark)-3600000).toISOString();

@@ -836,3 +836,18 @@ test('encrypted directory cache separates credentials, refreshes on writes and p
   assert.equal(rt.app.rows('kv').filter(r=>r.key.startsWith('pos:directory:')).length,0);
   assert.ok(rt.app.rows('kv').some(r=>r.key.startsWith('pos:exclude:')));
 });
+
+test('only an administrator can request all provider history independent of lookback',()=>{
+  const {rt,route,crm}=boot({LOYVERSE_ACCESS_TOKEN:'fixture',LOYVERSE_LOOKBACK_DAYS:'1'},[{match:/receipts/,reply:()=>({json:{receipts:[]}})}]);
+  const a=new Record(rt.app.findCollectionByNameOrId('accounts'),{pos_customer_id:'A',pos_backfilled:true});
+  rt.app.save(a);
+  const run=(auth,body)=>route('POST','/api/crm/sync/pos').handler(requestEvent({auth,body})).body;
+  const admin=authUser(rt.app,{role:'administrator'});
+  assert.throws(()=>run(authUser(rt.app),{allHistory:true}),ForbiddenError);
+  assert.throws(()=>run(admin,{allHistory:true,account:a.id}),BadRequestError);
+  assert.equal(rt.httpCalls.length,0);
+  crm.kvSet('loyverse:watermark',new Date().toISOString());
+  assert.equal(run(admin,{allHistory:true}).backfill,true);
+  assert.equal(new URL(rt.httpCalls[0].url).searchParams.get('updated_at_min'),new Date(0).toISOString());
+  assert.equal(crm.kvGet('loyverse:job').state,'complete');
+});
