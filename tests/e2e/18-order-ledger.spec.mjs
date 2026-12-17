@@ -111,6 +111,7 @@ test('sales links remaining commitments to the wholesale ledger',async({api,page
   const row=page.locator('#wholesaleAttention p').filter({hasText:'Outstanding delivery'});
   await expect(row).toContainText('2 sixtel outstanding');
   const download=page.waitForEvent('download');
+  if (!await page.locator('#salesReports').evaluate(el=>el.open)) await page.locator('#salesReports > summary').click();
   await page.locator('#balancesCsv').click();
   const file=await download;
   const csv=await (await import('node:fs/promises')).readFile(await file.path(),'utf8');

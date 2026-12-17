@@ -86,6 +86,7 @@ test('effective mappings preserve signed volume and stop flagging exclusions',as
   await expect(dlg).toContainText('12 oz can · 1.065 L');
   await page.keyboard.press('Escape');
   await page.locator('[data-route=sales]').click();
+  if (!await page.locator('#salesReports').evaluate(el=>el.open)) await page.locator('#salesReports > summary').click();
   await page.getByText('Product volume CSV').click();
   await page.getByLabel('Mapped beer').selectOption(product.id);
   await page.getByLabel('Package filter').selectOption('can12');

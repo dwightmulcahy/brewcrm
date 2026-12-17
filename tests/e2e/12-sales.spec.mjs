@@ -17,6 +17,7 @@ test('mobile sales reconcile signed receipts and separate current pipeline', asy
   await expect(metrics.locator('a').first()).toHaveAttribute('href', '#/account/' + account.id);
   expect(await metrics.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
   const download=page.waitForEvent('download');
+  if (!await page.locator('#salesReports').evaluate(el=>el.open)) await page.locator('#salesReports > summary').click();
   await page.locator('#salesCsv').click();
   const file=await download;
   expect(file.suggestedFilename()).toBe('monthly-sales.csv');
@@ -83,11 +84,13 @@ test('overdue contact retains accepted and resolved state across dashboard visit
   const item=panel.locator('article').filter({hasText:'Overdue cafe'});
   await expect(item).toContainText('5 days overdue');
   const paceFile=page.waitForEvent('download');
+  if (!await page.locator('#salesReports').evaluate(el=>el.open)) await page.locator('#salesReports > summary').click();
   await page.locator('#paceCsv').click();
   const current=await (await import('node:fs/promises')).readFile(await (await paceFile).path(),'utf8');
   expect(current).toContain(account.id+',');
   expect(current).toContain(',100.00,');
   const accuracy=page.waitForEvent('download');
+  if (!await page.locator('#salesReports').evaluate(el=>el.open)) await page.locator('#salesReports > summary').click();
   await page.locator('#accuracyCsv').click();
   const reportFile=await accuracy;
   const scores=await (await import('node:fs/promises')).readFile(await reportFile.path(),'utf8');
@@ -127,6 +130,7 @@ test('overdue contact retains accepted and resolved state across dashboard visit
   await panel.locator('summary').click();
   await expect(panel.locator('details')).toContainText('resolve');
   const download=page.waitForEvent('download');
+  if (!await page.locator('#salesReports').evaluate(el=>el.open)) await page.locator('#salesReports > summary').click();
   await page.locator('#outcomeCsv').click();
   const file=await download;
   const csv=await (await import('node:fs/promises')).readFile(await file.path(),'utf8');
