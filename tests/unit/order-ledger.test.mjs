@@ -38,6 +38,8 @@ test('wholesale order ledger enforces state, custody, money, idempotency and aut
   assert.equal(send('commit',{quantity:3}).remaining,3);
   assert.equal(send('attention').items[0].remaining,3);
   assert.equal(send('attention',{},rep).items.length,0);
+  assert.equal(send('attention',{account:account.id},rep).items.length,0);
+  assert.equal(send('attention',{account:account.id}).items[0].remaining,3);
   account.set('owner',rep.id); rt.app.save(account);
   assert.equal(send('attention',{},rep).items[0].remaining,3);
   assert.equal('due' in send('attention',{},rep).items[0],false);

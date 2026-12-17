@@ -2,8 +2,8 @@ const { env } = require(`${__hooks}/lib/shared.js`);
 
 function reject(message) { throw new BadRequestError(message); }
 function safeInt(n, min = 0) { return Number.isSafeInteger(n) && n >= min; }
-function entries(app) {
-  return app.findRecordsByFilter("wholesale_ledger", "", "sequence", 0, 0).map(row => ({
+function entries(app,quote) {
+  return app.findRecordsByFilter("wholesale_ledger", quote?"quote = {:quote}":"", "sequence", 0, 0,{quote:quote||""}).map(row => ({
     key:row.getString("event_key"), quote:row.getString("quote"), actor:row.getString("actor"),
     sequence:row.getFloat("sequence"), ...JSON.parse(row.getString("payload")),
   }));
@@ -87,15 +87,18 @@ function projectionOrders(app) {
 }
 
 // Group once per quote so dashboard cost scales with events, not quotes × events.
-function attention(app,auth) {
+function attention(app,auth,scope) {
   const manager=["manager","administrator"].includes(auth.getString("role"));
   const owned=new Set(app.findRecordsByFilter("accounts",manager?"id != ''":"owner = {:owner}","id",0,0,{owner:auth.id}).map(a=>a.id));
+  if (scope && !owned.has(scope)) return {status:"ok",items:[]};
   const groups=new Map(),items=[];
-  for (const event of entries(app)) {
+  for (const event of scope?[]:entries(app)) {
     if (!groups.has(event.quote)) groups.set(event.quote,[]);
     groups.get(event.quote).push(event);
   }
-  for (const q of app.findRecordsByFilter("product_events","kind = 'quote'","id",0,0)) {
+  for (const q of app.findRecordsByFilter("product_events",scope?"account = {:scope} && kind = 'quote'":"kind = 'quote'","id",0,0,{scope:scope||""})) {
+    if (scope && q.getString("account")!==scope) continue;
+    if (scope) groups.set(q.id,entries(app,q.id));
     const account=q.getString("account");
     if (!owned.has(account) || !groups.has(q.id)) continue;
     const state=snapshot(groups.get(q.id),q.id,Date.now());
@@ -115,7 +118,7 @@ function attention(app,auth) {
 
 function ledger(app, auth, body) {
   if (env("WHOLESALE_ORDERS", "0") !== "1") return {status:"disabled"};
-  if (body.kind==="attention" && auth && auth.collection().name==="users") return attention(app,auth);
+  if (body.kind==="attention" && auth && auth.collection().name==="users") return attention(app,auth,body.account);
   if (!auth || auth.collection().name !== "users" || !["administrator","manager"].includes(auth.getString("role"))) throw new ForbiddenError("Manager required");
   if (!/^[a-zA-Z0-9]{15}$/.test(String(body.quote || ""))) reject("Invalid quote ID");
   const all = entries(app);
