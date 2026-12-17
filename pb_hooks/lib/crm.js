@@ -78,6 +78,7 @@ function status() {
     },
     pos: {
       job: kvGet("loyverse:job", null),
+      pendingGlobal: !!kvGet("loyverse:replay:global", ""),
       name: "Loyverse",
       configured: !!env("LOYVERSE_ACCESS_TOKEN", ""),
       last_sync: kvGet("loyverse:last_sync", 0),

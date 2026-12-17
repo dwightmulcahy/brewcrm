@@ -192,9 +192,21 @@ function scan(job) {
   const watermark = kvGet("loyverse:watermark", "");
   // new links need a scan of the full lookback window; otherwise only changes since last sync (1h overlap)
   const incremental = watermark && new Date(Date.parse(watermark)-3600000).toISOString();
-  const from = job.account || !watermark ? backfillFrom :
+  const requested = job.account || !watermark ? backfillFrom :
     needBackfill && backfillFrom<incremental ? backfillFrom : incremental;
+  // Keep the earliest unfinished boundary even if the lookback moves on restart.
+  // An account refresh must never consume a pending directory-wide reconciliation.
+  const checkpoint = "loyverse:replay:" + (job.account || "global");
+  const pending = kvGet(checkpoint,"");
+  const from = pending && pending<requested ? pending : requested;
   const startedAt = new Date().toISOString();
+  job.from = from;
+  job.replaying = !!pending;
+  job.customers = job.account ? 1 : accounts.length;
+  $app.runInTransaction(tx=>{
+    lease(tx,job,false);
+    kvSet(checkpoint,from,tx);
+  });
 
   const touchesCol = $app.findCollectionByNameOrId("touches");
   let created = 0, updatedTouches = 0, removed = 0, scanned = 0, pages = 0;
@@ -273,6 +285,7 @@ function scan(job) {
       kvSet("loyverse:watermark", startedAt, tx);
       kvSet("loyverse:last_sync", Date.now(), tx);
     }
+    kvSet(checkpoint,"",tx);
     completeSync(tx,job);
   });
   return { updated, created, updatedTouches, removed, scanned, pages, backfill: needBackfill || !watermark };
