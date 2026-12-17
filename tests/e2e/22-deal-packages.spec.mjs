@@ -66,3 +66,27 @@ test('server controls deal history and displays prior month variance',async({pag
   await page.locator('#monthPace summary').click();
   await expect(page.locator('#monthPace')).toContainText('Revenue -25%');
 });
+
+test('a custom beer format persists, recomputes and can be removed on mobile',async({page,api})=>{
+  const {account,deal}=await api.account('Custom package');
+  await signInAdmin(page);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#/account/'+account.id);
+  const edit=page.locator('[data-edit-deal="'+deal.id+'"]');
+  await edit.click();
+  const dlg=dialog(page);
+  await dlg.locator('#dealUsePackages').check();
+  await dlg.getByText('Add custom package').click();
+  await dlg.getByLabel('Beer and package').fill('IPA bottle');
+  await dlg.getByLabel('Milliliters per unit').fill('500');
+  await dlg.getByLabel('Monthly units').fill('12');
+  await dlg.getByLabel('Price per unit').fill('2.25');
+  await expect(dlg.getByLabel('Est. liters per month')).toHaveValue('6.00');
+  await expect(dlg.getByLabel('Value per month')).toHaveValue('27.00');
+  await dlg.getByRole('button',{name:'Save deal'}).click();
+  await expect(dlg).toHaveCount(0);
+  await edit.click();
+  await expect(dlg.getByLabel('Beer and package')).toHaveValue('IPA bottle');
+  await dlg.getByText('Remove package').click();
+  await expect(dlg.getByLabel('Value per month')).toHaveValue('0.00');
+});

@@ -2276,6 +2276,8 @@ async function dealDialog(accountId, d, done) {
         <p class="small muted">${tr("Enter quantities and prices in the selected currency. Totals are calculated automatically.")} ${tr("Changing currency does not convert prices.")}</p>
         <div class="deal-package-grid"><span>${tr("Package")}</span><span>${tr("Units per month")}</span><span>${tr("Unit selling price")}</span>
         ${DEAL_PACKS.map(([key,label])=>`<span>${tr(label)}</span><input type="number" min="0" max="1000000" step="1" id="qty_${key}" aria-label="${tr(label)} · ${tr("Units per month")}" value="${saved[key]?.quantity ?? 0}"><input type="number" min="0" max="10000000" step=".01" id="price_${key}" aria-label="${tr(label)} · ${tr("Unit selling price")}" value="${(saved[key]?.unit_minor ?? 0)/100}">`).join("")}</div>
+        <div id="customFormats"></div>
+        <button type="button" id="addFormat">Add custom package</button>
       </fieldset>
       <div class="grid-2" role="group" aria-label="${tr("Monthly package totals")}" aria-live="polite">
         <div>
@@ -2300,10 +2302,33 @@ async function dealDialog(accountId, d, done) {
   });
   const form=$("form",dlg);
   const packField=$("#dealPackages",dlg);
-  const packageRows=()=>Object.fromEntries(DEAL_PACKS.map(([key])=>[key,{
+  const custom=$("#customFormats",dlg), add=$("#addFormat",dlg);
+  const appendFormat=(row={})=>{
+    const box=document.createElement("fieldset");
+    box.innerHTML=`<legend>Custom package</legend>
+      <label>Beer and package<input required maxlength="60" data-label value="${esc(row.label)}"></label>
+      <label>Milliliters per unit<input required type="number" min="1" max="1000000" data-ml value="${row.ml??""}"></label>
+      <label>Monthly units<input required type="number" min="0" max="1000000" data-qty value="${row.quantity??0}"></label>
+      <label>Price per unit<input required type="number" min="0" max="10000000" step=".01" data-price value="${(row.unit_minor??0)/100}"></label>
+      <button type="button">Remove package</button>`;
+    $("button",box).onclick=()=>{box.remove();add.disabled=false;refreshTotals();};
+    custom.append(box);
+    add.disabled=custom.children.length>=6;
+    return box;
+  };
+  for(const row of saved.custom||[]) appendFormat(row);
+  add.onclick=()=>$("input",appendFormat()).focus();
+  const packageRows=()=>{
+    const rows=Object.fromEntries(DEAL_PACKS.map(([key])=>[key,{
     quantity:Number($("#qty_"+key,dlg).value),
     unit_minor:Math.round(Number($("#price_"+key,dlg).value)*100),
   }]));
+    if (custom.children.length) rows.custom=Array.from(custom.children,box=>({
+      label:$("[data-label]",box).value.trim(),ml:Number($("[data-ml]",box).value),
+      quantity:Number($("[data-qty]",box).value),unit_minor:Math.round(Number($("[data-price]",box).value)*100)
+    }));
+    return rows;
+  };
   const refreshEquivalents=()=>{
     const liters=Math.max(0,Number(form.elements.est_liters_month.value)||0);
     $("#dealVolumeEquivalents",dlg).textContent=tr("Volume equivalents (approx.)")+": "+DEAL_PACKS.slice(0,3).map(([,label,volume],i)=> (liters/volume).toFixed(i===2?2:0)+" "+tr(label)).join(" · ");
@@ -2311,8 +2336,8 @@ async function dealDialog(accountId, d, done) {
   const refreshTotals=()=>{
     if (packField.disabled) { refreshEquivalents(); return; }
     const rows=packageRows();
-    const liters=DEAL_PACKS.reduce((sum,[key,,volume])=>sum+rows[key].quantity*volume,0);
-    const minor=Object.values(rows).reduce((sum,row)=>sum+row.quantity*row.unit_minor,0);
+    const liters=DEAL_PACKS.reduce((sum,[key,,volume])=>sum+rows[key].quantity*volume,0)+(rows.custom||[]).reduce((sum,row)=>sum+row.quantity*row.ml/1000,0);
+    const minor=Object.values(rows).flat().reduce((sum,row)=>sum+row.quantity*row.unit_minor,0);
     form.elements.est_liters_month.value=(Math.round(liters*100)/100).toFixed(2);
     form.elements.value.value=(minor/100).toFixed(2);
     refreshEquivalents();
