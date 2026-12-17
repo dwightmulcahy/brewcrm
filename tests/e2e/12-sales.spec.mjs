@@ -9,6 +9,8 @@ test('mobile sales reconcile signed receipts and separate current pipeline', asy
   await page.setViewportSize({width: 390, height: 844});
   await page.getByLabel('Account filter').selectOption(account.id);
   const metrics = page.locator('#metrics');
+  await expect(page.locator('#todaySummary')).toContainText('1 account to review');
+  await expect(page.locator('#todaySummary a')).toHaveAttribute('href','#/account/'+account.id);
   await expect(metrics).toContainText('2025-01 · 1 order · 75.00');
   await expect(metrics).toContainText('Conversion 100%');
   await expect(metrics).toContainText('500.00');
@@ -131,6 +133,24 @@ test('reactivation prompts are snoozed for an inactive purchase cycle',async({pa
   await page.locator('#salesOverview summary').click();
   await page.locator('[data-reorder-stock]').click();
   await expect(page.locator('#salesOverview')).toContainText('currently mapped house beer');
+  await expect(page.locator('#todaySummary')).toContainText('Quiet shop (Dormant)');
   await item.getByText('Snooze 7 days').click();
   await expect(item).toHaveCount(0);
+});
+
+test('overdue top-fifth values are flagged once and remain account scoped',async({page,api})=>{
+  for (let n=1;n<=5;n++) {
+    const {account}=await api.account('Priority fixture '+n);
+    for (const age of [41,31,21,11]) await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Sale',external_id:'loyverse:priority'+n+'-'+age,amount:n===5?5000:n,occurred_at:new Date(Date.now()-age*86400000).toISOString()},'super');
+  }
+  await signInAdmin(page);
+  await page.route('**/api/crm/status',async route=>{
+    const response=await route.fetch(),json=await response.json();
+    json.pos={last_sync:100,job:{id:'complete',state:'complete'}};
+    await route.fulfill({response,json});
+  });
+  await page.locator('[data-route=sales]').click();
+  const rows=page.locator('#dailyContacts article');
+  await expect(rows.filter({hasText:'Priority fixture 5'})).toContainText('High-value reorder');
+  await expect(rows.filter({hasText:'Priority fixture 1'})).not.toContainText('High-value reorder');
 });

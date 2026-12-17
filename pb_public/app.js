@@ -1045,11 +1045,36 @@ function reorderContacts(accounts,orders,events,deals,mappings) {
     const health=customerHealth(all,p,STATUS.health_weights,Date.now(),{mappings,deals:terms.get(a.id)||[]});
     contacts.push({a,p,cycle,last,reasons,health,order:expectedOrder(receipts,p,mappings,7)});
   }
-  return contacts.sort((x,y)=>y.p.overdue-x.p.overdue || x.p.expected.localeCompare(y.p.expected));
+  const ranked=contacts.map(c=>c.order.cents).sort((a,b)=>a-b);
+  for (const c of contacts) {
+    if (ranked.length>=5 && c.p.overdue && c.order.cents>ranked[Math.floor(ranked.length/2)] && c.order.cents>=ranked[Math.floor(ranked.length*.8)])
+      c.reasons.push("High-value reorder · typical sale in the top fifth of eligible accounts. Confirm the next delivery.");
+  }
+  return contacts.sort((x,y)=>Number(!!y.p.overdue)-Number(!!x.p.overdue) ||
+    Number(y.health?.label==="At risk")-Number(x.health?.label==="At risk") ||
+    y.p.overdue-x.p.overdue || y.order.cents-x.order.cents || x.p.expected.localeCompare(y.p.expected));
+}
+
+function recommended(c) {
+  return c.reasons.length || c.p.typical-c.p.elapsed<=7 || ["At risk","Needs attention"].includes(c.health?.label);
+}
+
+function dailySummary(customers,due,contacts,commitments,consistent,link,money) {
+  const ids=new Set(customers.map(a=>a.id));
+  const open=contacts.filter(c=>ids.has(c.a.id) && recommended(c));
+  const balances=commitments.filter(c=>ids.has(c.account));
+  const attention=new Set([...due.map(a=>a.id),...open.map(c=>c.a.id),...balances.map(c=>c.account)]);
+  const risk=open.filter(c=>["At risk","Needs attention","Dormant"].includes(c.health?.label));
+  const active=open.filter(c=>c.p.elapsed<=2*c.p.typical);
+  return `<section class="panel" id="todaySummary"><h2>Today · ${attention.size} ${attention.size===1?"account":"accounts"} to review</h2>
+    ${consistent?`<p>${open.length} reorder opportunities · ${open.filter(c=>c.p.overdue).length} overdue · ${money(active.reduce((n,c)=>n+c.order.cents,0))} potential from active cycles</p>`:""}
+    ${risk.length?`<p>Health alerts · ${risk.map(c=>link(c.a)+" ("+esc(c.health.label)+")").join(" · ")}</p>`:""}
+    ${due.length?`<p>Follow up today or overdue · ${due.map(link).join(" · ")}</p>`:""}
+    </section>`;
 }
 
 function contactPanel(contacts,events,account) {
-  const items=contacts.filter(c=>(!account || c.a.id===account) && (c.reasons.length || c.p.typical-c.p.elapsed<=7));
+  const items=contacts.filter(c=>(!account || c.a.id===account) && recommended(c));
   const history=events.filter(e=>!account || e.account===account);
   if (!items.length && !history.length) return "";
   return `<section class="panel" id="dailyContacts"><h2>Reorder follow-ups</h2>
@@ -1284,11 +1309,12 @@ route("sales", async () => {
       const duration = past.length ? tr(" · completed visits: ") + (elapsed / past.length / 86400000).toFixed(1) + tr(" days") : "";
       return `<p>${label} (${group.length}) · ${esc(estimates(group))} · ${avg}${duration}</p>`;
     });
-    const due = customers.filter(a => isOverdue(a.next_followup_at) || pipeline.some(d => d.account === a.id && d.stage !== "lost" && isOverdue(d.next_followup_at)));
+    const dueDeals=new Set(pipeline.filter(d=>d.stage!=="lost" && isOverdue(d.next_followup_at)).map(d=>d.account));
+    const due=customers.filter(a=>isOverdue(a.next_followup_at)||dueDeals.has(a.id));
     const dormant = customers.filter(a => a.last_order_at && Date.now() - toDate(a.last_order_at) >= STATUS.dormant_days * 86400000);
-    view.innerHTML = `${salesOverview(overview,contacts,id,money,consistent)}${contactPanel(contacts,decisions,id)}${wholesalePanel(commitments,customers,true)}<section class="panel"><h2>${tr("Monthly POS sales after refunds")}</h2>${bars.join("") || tr("No POS sales in this period.")}</section>
+    view.innerHTML = `${dailySummary(customers,due,contacts,commitments,consistent,link,money)}${salesOverview(overview,contacts,id,money,consistent)}${contactPanel(contacts,decisions,id)}${wholesalePanel(commitments,customers,true)}<section class="panel"><h2>${tr("Monthly POS sales after refunds")}</h2>${bars.join("") || tr("No POS sales in this period.")}</section>
       <div class="sales-grid"><section class="panel"><h2>${tr("Net purchases")}</h2>${customers.filter(a => buyers.has(a.id)).map(a => `<p>${link(a)} · ${money(buyers.get(a.id))}</p>`).join("") || tr("No purchases")}</section>
-      <section class="panel"><h2>${tr("Follow up today or overdue")}</h2>${due.map(link).join("<br>") || tr("Nothing due")}<h2>${tr("Dormant accounts")}</h2>${dormant.map(link).join("<br>") || tr("None")}</section>
+      <section class="panel"><h2>${tr("Dormant accounts")}</h2>${dormant.map(link).join("<br>") || tr("None")}</section>
       <section class="panel"><h2>${tr("Estimated monthly pipeline")}</h2><p>${tr("Conversion")} ${pipeline.length ? Math.round(100*wins/pipeline.length)+"%" : "—"} · ${tr("Win rate")} ${closed ? Math.round(100*wins/closed)+"%" : "—"}</p>
       <p>${tr("Current stage · value · average age")}</p>${stages.join("")}</section></div>`;
   };
