@@ -1727,7 +1727,7 @@ function purchaseCadence(receipts,now=Date.now()) {
 function observedPurchases(receipts,mappings,now=Date.now()) {
   const today=Date.parse(purchaseDay(new Date(now).toISOString()));
   const periods=[30,60,90,365,Infinity];
-  const blank=()=>({orders:0,net:0,gross:0,refunds:0,liters:0,unknown:0,items:[]});
+  const blank=()=>({saleLiters:0,orders:0,net:0,gross:0,refunds:0,liters:0,unknown:0,items:[]});
   const windows=periods.map(blank),months=new Map(),preferences=new Map();
   for (const r of receipts) {
     const day=purchaseDay(r.occurred_at),age=(today-Date.parse(day))/86400000;
@@ -1754,6 +1754,7 @@ function observedPurchases(receipts,mappings,now=Date.now()) {
     monthly.items.push({day,cents,ref:r.external_id||r.id,liters,unknown});
     for (const row of [monthly,...windows.filter((_,i)=>age<periods[i])]) {
       row.orders+=Number(cents>0);
+      if (cents>0) row.saleLiters+=liters;
       row.net+=cents;
       row.gross+=Math.max(0,cents);
       row.refunds+=Math.max(0,-cents);
@@ -1850,6 +1851,26 @@ function paceReport(deals,months) {
   </details>`;
 }
 
+function seasonalSales(months,summary) {
+  const current=purchaseDay(new Date().toISOString()).slice(0,7);
+  const groups=new Map();
+  for (const [key,row] of months) {
+    if (key>=current) continue;
+    const month=key.slice(-2);
+    if (!groups.has(month)) groups.set(month,[]);
+    groups.get(month).push(row);
+  }
+  const repeated=[...groups.keys()].sort().filter(month=>groups.get(month).length>=2);
+  if (!repeated.length) return '<p>Seasonality requires the same calendar month in two completed years of observations.</p>';
+  return '<details id="seasonalSales"><summary>Seasonality by calendar month</summary><p>Average per observed month. Missing months are omitted. Check import coverage before comparing.</p>'+
+    repeated.map(month=>{
+      const rows=groups.get(month);
+      const mean=field=>rows.reduce((sum,r)=>sum+r[field],0)/rows.length;
+      const label=new Date("2000-"+month+"-01T12:00:00Z").toLocaleString("en",{month:"long",timeZone:"UTC"});
+      return `<p>${label} · ${rows.length} years · ${summary({net:Math.round(mean("net")),liters:mean("liters"),unknown:mean("unknown")})}</p>`;
+    }).join("")+"</details>";
+}
+
 function purchaseReport(receipts,mappings,deals) {
   const {windows,months,preferences}=observedPurchases(receipts,mappings);
   const money=c=>esc(STATUS.currency)+" "+(c/100).toFixed(2);
@@ -1866,7 +1887,9 @@ function purchaseReport(receipts,mappings,deals) {
       return `<details><summary>${key} · ${summary(r)}</summary>
         ${r.items.map(x=>`<p>${x.day} · ${esc(x.ref)} · ${money(x.cents)} · ${x.liters.toFixed(2)} L${x.unknown?" (partial)":""}</p>`).join("")}</details>
         <div class="sale-bar" aria-hidden="true"><div><i style="width:${Math.abs(r.net)/peak*100}%;background:${r.net<0?"#b34737":"#16766a"}"></i></div></div>`;
-    }).join("")}</details>`;
+    }).join("")}
+    <p>Average volume per sale before refunds · ${total.orders&&!total.unknown?(total.saleLiters/total.orders).toFixed(2)+" L":"Unavailable"}</p>
+    ${seasonalSales(months,summary)}</details>`;
 }
 
 async function productHistory(account) {
