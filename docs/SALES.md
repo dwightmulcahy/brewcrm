@@ -40,3 +40,5 @@ inactivity indicate dormancy. No account status is written. This is a
 heuristic, not a calibrated churn probability.
 
 Account seasonality compares repeated calendar months only, excluding the current month. Missing observations are never imputed as zero. Refunds reduce net totals. Average liters per positive receipt is withheld for incomplete mappings.
+
+Monthly CSV includes each customer's percentage of selected gross positive sales before refunds. Selecting a single account gives 100% when it bought anything. A zero denominator produces an empty share. Buyer status uses all prior imported months even with a later start filter. First-observed means the earliest positive purchase month on file, retained means a purchase in the preceding calendar month, and reactivated means a return after one or more missing months. Refund-only periods are no-purchase. Missing imports can look like gaps. Use full calendar months for comparisons.

@@ -102,17 +102,26 @@ function salesExport(db,owner,body) {
     if ((!account || a.id===account) && (!salesperson || a.getString("owner")===salesperson)) allowed.set(a.id,a);
   }
   if (body.report==="volume") return volumeExport(db,allowed,body);
-  const totals=new Map();
+  const totals=new Map(),history=new Map(),gross=new Map();
   for (let offset=0; ;offset+=500) {
     const rows=db.findRecordsByFilter("touches","source = 'loyverse' && type = 'order'","id",500,offset);
     for (const row of rows) {
       const a=allowed.get(row.getString("account"));
       if (!a || !row.getString("external_id").startsWith("loyverse:")) continue;
       const day=new Date(Date.parse(row.getString("occurred_at"))-21600000).toISOString().slice(0,10);
-      if ((from && day<from) || (through && day>through)) continue;
+      if (through && day>through) continue;
+      const index=Number(day.slice(0,4))*12+Number(day.slice(5,7));
+      if (row.getFloat("amount")>0) {
+        const prior=history.get(a.id)||{first:index,months:new Set()};
+        prior.first=Math.min(prior.first,index);
+        prior.months.add(index);
+        history.set(a.id,prior);
+      }
+      if (from && day<from) continue;
       const month=day.slice(0,7),key=month+":"+a.id;
-      const current=totals.get(key)||{month,a,count:0,sales:0,refunds:0};
+      const current=totals.get(key)||{month,index,a,count:0,sales:0,refunds:0};
       const cents=Math.round(row.getFloat("amount")*100);
+      gross.set(month,(gross.get(month)||0)+Math.max(0,cents));
       current.count+=Number(cents>0);
       current.sales+=Math.max(0,cents);
       current.refunds+=Math.max(0,-cents);
@@ -120,11 +129,15 @@ function salesExport(db,owner,body) {
     }
     if (rows.length<500) break;
   }
-  const out=["month,account_id,customer,current_owner_id,currency,orders,sales,refunds,net"];
+  const out=["month,account_id,customer,current_owner_id,currency,orders,sales,refunds,net,buyer_status,gross_share_pct"];
   for (const key of [...totals.keys()].sort()) {
-    const {month,a,count,sales,refunds}=totals.get(key);
+    const {month,index,a,count,sales,refunds}=totals.get(key);
+    const prior=history.get(a.id);
+    const status=!count?"no-purchase":prior.first===index?"first-observed":
+      prior.months.has(index-1)?"retained":"reactivated";
+    const share=gross.get(month)?(100*sales/gross.get(month)).toFixed(2):"";
     const fields=[month,a.id,a.getString("name"),a.getString("owner"),env("CURRENCY","CRC")].map(encode);
-    out.push([...fields,count,(sales/100).toFixed(2),(refunds/100).toFixed(2),((sales-refunds)/100).toFixed(2)].join(","));
+    out.push([...fields,count,(sales/100).toFixed(2),(refunds/100).toFixed(2),((sales-refunds)/100).toFixed(2),status,share].join(","));
   }
   return {csv:out.join("\r\n")};
 }

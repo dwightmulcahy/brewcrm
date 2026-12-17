@@ -749,6 +749,13 @@ test('sales CSV restricts representatives, neutralizes formulas and groups refun
   assert.match(report(manager),/Private/);
   assert.doesNotMatch(report(manager,{from:'2026-04-01'}),/Private/);
   assert.doesNotMatch(report(manager,{salesperson:rep.id}),/Private/);
+  assert.match(report(manager),/first-observed,50.00/);
+  assert.match(report(rep),/first-observed,100.00/);
+  for (const [month,amount] of [['04',10],['05',-10],['06',30]]) add('touches',{account:a.id,source:'loyverse',type:'order',occurred_at:'2026-'+month+'-10T12:00:00Z',amount,external_id:'loyverse:month'+month});
+  const later=report(rep,{from:'2026-04-01'});
+  assert.match(later,/"2026-04".*retained,100.00/);
+  assert.match(later,/"2026-05".*no-purchase,/);
+  assert.match(later,/"2026-06".*reactivated,100.00/);
   assert.throws(()=>report(rep,{through:'2026-02-30'}),BadRequestError);
   assert.throws(()=>report(rep,{through:'2026-02-01',from:'2026-03-01'}),BadRequestError);
 });
