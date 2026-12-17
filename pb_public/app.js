@@ -2217,7 +2217,7 @@ async function dealDialog(accountId, d, done) {
   });
 }
 
-const posDirectory = changes => api("/pos/directory",{method:"POST",body:changes ? {changes} : {}});
+const posDirectory = (changes,refresh=false) => api("/pos/directory",{method:"POST",body:changes ? {changes} : {refresh}});
 // Scope derived customer data to this review. Never persist it on shared devices.
 function customerLookup(rows,names) {
   const text = new Map(rows.map(c=>[c,[c.label,c.email,c.phone,c.code,c.id,names.get(c.owner)].join(" ").toLowerCase()]));
@@ -2238,13 +2238,13 @@ function customerLookup(rows,names) {
   };
 }
 
-async function customersView() {
-  const {rows,accounts} = await busy($("#posDirectory"),()=>posDirectory());
+async function customersView(refresh=false) {
+  const {rows,accounts} = await busy($("#posDirectory")||$("#refreshCustomers"),()=>posDirectory(null,refresh===true));
   const names = new Map(accounts.map(a=>[a.id,a.name]));
   const lookup = customerLookup(rows,names);
   const selected = new Set();
   let page = 0;
-  app.innerHTML = `<div class="page-head"><h1>Loyverse Customers</h1><button class="btn" id="backAccounts">${tr("Accounts")}</button></div>
+  app.innerHTML = `<div class="page-head"><h1>Loyverse Customers</h1><button id="refreshCustomers" class="btn">Refresh from Loyverse</button><button class="btn" id="backAccounts">${tr("Accounts")}</button></div>
     <div class="toolbar"><input type="search" id="posSearch" aria-label="Search customers" placeholder="Name, email, phone, code">
     <select id="posStatus" aria-label="Status">${["All","Unlinked","Linked","Excluded","Potential duplicate"].map(x=>`<option>${x}</option>`).join("")}</select>
     <select id="posSort" aria-label="Sort"><option value="label">Name</option><option value="total_visits">Most visits</option><option value="last_visit">Latest visit</option></select></div>
@@ -2253,6 +2253,7 @@ async function customersView() {
     <select id="posTarget" aria-label="Destination account"><option value="">Choose account</option>${accounts.filter(a=>!a.customer).map(a=>`<option value="${a.id}">${esc(a.name)} · ${a.id}</option>`).join("")}</select>
     <button class="btn btn-primary" id="posPreview">Preview</button></div>
     <div id="posRows" class="list"></div><div class="row"><button id="posPrev">${tr("Previous")}</button><span id="posCount" aria-live="polite"></span><button id="posNext">${tr("Next")}</button></div>`;
+  $("#refreshCustomers").onclick=()=>customersView(true);
   $("#backAccounts").onclick = render;
   function draw() {
     const query = $("#posSearch").value.toLowerCase(), status = $("#posStatus").value, sort = $("#posSort").value;
@@ -2260,6 +2261,7 @@ async function customersView() {
     const visible = list.slice(page*25,page*25+25);
     $("#posRows").innerHTML = visible.map(c=>`<label class="item"><input type="checkbox" data-pos="${esc(c.id)}" ${selected.has(c)?"checked":""}>
       <span><strong>${esc(c.label)}</strong> · ${c.status}<br>${esc([c.email,c.phone,c.code].filter(Boolean).join(" · "))}
+      ${c.peers.length?"<br>Other Loyverse customers · "+esc(c.peers.join(", ")):""}
       <br>${c.matches.map(m=>esc(names.get(m.id)+" ("+m.id+") · "+m.confidence+" · "+m.reasons.join(", "))).join("<br>")}</span>
       <span>${esc(c.total_visits)} visits<br>${esc(c.last_visit || "No visit")}</span></label>`).join("");
     $("#posPrev").disabled = !page;
@@ -2278,11 +2280,11 @@ async function customersView() {
   $("#posNext").onclick=()=>{page++;draw();};
   $("#posPreview").onclick=()=>{
     const action=$("#posAction").value,target=$("#posTarget").value;
-    const changes=Array.from(selected,c=>({id:c.id,owner:c.owner,action,target,snapshot:JSON.stringify([c.label,c.email,c.phone,c.code,c.status,c.matches.map(m=>[m.id,m.reasons])]),confirm:!!c.matches.length}));
+    const changes=Array.from(selected,c=>({id:c.id,owner:c.owner,action,target,snapshot:JSON.stringify([c.label,c.email,c.phone,c.code,c.status,c.matches.map(m=>[m.id,m.reasons]),c.peers]),confirm:!!(c.matches.length||c.peers.length)}));
     openDialog(`<form class="form"><h2>${esc($("#posAction").selectedOptions[0].textContent)}</h2>
       ${Array.from(selected,c=>`<p>${esc(c.label)} · ${c.status} · ${esc(c.email)} ${esc(c.phone)}
         ${action==="link" ? esc((names.get(c.owner)||"Unlinked")+" → "+names.get(target)+" (move receipt history)") : ""}
-        ${action==="import" && c.matches.length ? '<label><input type="checkbox" required> Confirm separate account despite match</label>' : ""}</p>`).join("")}
+        ${action==="import" && (c.matches.length||c.peers.length) ? '<label><input type="checkbox" required> Confirm separate account despite match</label>' : ""}</p>`).join("")}
       <div class="dlg-actions"><button type="button" data-close>${tr("Cancel")}</button><button type="submit" class="btn btn-primary">Confirm</button></div></form>`,
       async()=>{await posDirectory(changes);await customersView();});
   };

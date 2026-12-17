@@ -11,6 +11,8 @@ test('review multiple pages, exclude and restore, import, reassign and refresh',
   await signInAdmin(page);
   await page.locator('[data-route=accounts]').click();
   await page.locator('#posDirectory').click();
+  await page.locator("#refreshCustomers").click();
+  await expect(page.locator("#refreshCustomers")).toBeEnabled();
   const search=page.locator('#posSearch'),status=page.locator('#posStatus');
   await search.fill('Directory shop');
   await expect(page.locator('#posCount')).toContainText('55 customers');
@@ -76,4 +78,22 @@ test('admin cancels the displayed job and sees the recovery action',async({page}
   await expect(page.getByText(/Incomplete scan/)).toBeVisible();
   await page.getByRole('button',{name:'Cancel sync'}).click();
   await expect(page.getByText(/Earlier pages may be saved/)).toBeVisible();
+});
+
+test('provider duplicate evidence requires explicit confirmation in preview',async({page})=>{
+  await signInAdmin(page);
+  await page.route('**/api/crm/pos/directory',async route=>{
+    const response=await route.fetch(),json=await response.json();
+    json.rows[0].peers=['Phone (1 other ID)'];
+    await route.fulfill({response,json});
+  });
+  await page.locator('[data-route=accounts]').click();
+  await page.locator('#posDirectory').click();
+  await page.locator('#posSearch').fill('LC1');
+  await expect(page.locator('#posRows')).toContainText('Other Loyverse customers');
+  await page.locator('[data-pos="LC1"]').check();
+  await page.locator('#posPreview').click();
+  const box=dialog(page).getByLabel(/Confirm separate/);
+  await expect(box).toHaveAttribute('required','');
+  await expect(box).not.toBeChecked();
 });

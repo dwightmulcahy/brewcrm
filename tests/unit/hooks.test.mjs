@@ -787,3 +787,52 @@ test('deal server history ignores forged input and preserves previous days',()=>
     assert.deepEqual(JSON.parse(r.getString('estimate_history')).map(x=>x.value),[5,value]);
   }
 });
+
+test('provider peers require confirmation even across pages and selection boundaries',()=>{
+  let other='Cafe Azul';
+  const {rt,route}=boot({LOYVERSE_ACCESS_TOKEN:'t'},[{match:/customers/,reply:cfg=>({json:cfg.url.includes('cursor=')?
+    {customers:[{id:'B',name:other,phone_number:'8888-8888'}]}:
+    {customers:[{id:'A',name:'Café Azul',phone_number:'+506 8888 8888'}],cursor:'next'}})}]);
+  const auth=authUser(rt.app,{role:'manager'});
+  const run=changes=>route('POST','/api/crm/pos/directory').handler(requestEvent({auth,body:{changes}})).body;
+  const c=run().rows[0];
+  assert.equal(c.status,'Potential duplicate');
+  assert.equal(c.peers.length,2);
+  const change={id:'A',action:'import'};
+  assert.throws(()=>run([change]),/Confirm/);
+  const snapshot=JSON.stringify([c.label,c.email,c.phone,c.code,c.status,[],c.peers]);
+  other='Different name';
+  assert.throws(()=>run([{...change,confirm:true,snapshot}]),/Preview changed/);
+  assert.equal(rt.app.rows('accounts').length,0);
+  run([{...change,confirm:true}]);
+  assert.equal(rt.app.rows('accounts').length,1);
+});
+
+test('encrypted directory cache separates credentials, refreshes on writes and purges expired snapshots',()=>{
+  const env={LOYVERSE_ACCESS_TOKEN:'token',CRM_TOKEN_ENCRYPTION_KEY:'x'.repeat(32)};
+  const {rt,route}=boot(env,[{match:/customers/,reply:()=>({json:{customers:Array.from({length:300},(_,i)=>({id:'shop'+i,name:'Confidential Café 🍺 '+i}))}})}]);
+  const auth=authUser(rt.app,{role:'administrator'});
+  const load=body=>route('POST','/api/crm/pos/directory').handler(requestEvent({auth,body})).body;
+  assert.equal(load({}).rows.length,300);
+  assert.equal(load({}).rows[299].label,'Confidential Café 🍺 299');
+  assert.equal(rt.httpCalls.length,1);
+  assert.ok(rt.app.rows('kv').length>1);
+  assert.doesNotMatch(JSON.stringify(rt.app.rows('kv')),/Confidential/);
+  load({refresh:true});
+  rt.env.LOYVERSE_ACCESS_TOKEN='other';
+  load({});
+  rt.env.CRM_TOKEN_ENCRYPTION_KEY='y'.repeat(32);
+  load({});
+  assert.equal(rt.httpCalls.length,4);
+  load({changes:[{id:'shop0',action:'exclude'}]});
+  assert.equal(load({}).rows[0].status,'Excluded');
+  assert.equal(rt.httpCalls.length,5);
+  const cache=rt.ctx.require(rt.ctx.__hooks+'/lib/customer-cache.js');
+  cache.cleanup();
+  for(const row of rt.app.findRecordsByFilter('kv',"key ~ 'pos:directory:'",'',0,0)){
+    row.set('key',row.getString('key').replace(/v1:\d+:/,'v1:1:'));rt.app.save(row);
+  }
+  cache.cleanup();
+  assert.equal(rt.app.rows('kv').filter(r=>r.key.startsWith('pos:directory:')).length,0);
+  assert.ok(rt.app.rows('kv').some(r=>r.key.startsWith('pos:exclude:')));
+});

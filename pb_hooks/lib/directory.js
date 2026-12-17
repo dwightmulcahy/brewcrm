@@ -44,22 +44,34 @@ function review(db, customers) {
     const matches = Array.from(hits, ([id,reasons])=>({id,reasons,
       confidence:reasons.includes("ID") ? "Linked" : reasons.length>1 ? "High" : "Review"}));
     const owner = matches.find(m=>m.reasons.includes("ID"));
-    const status = owner ? "Linked" : excluded.has("pos:exclude:"+c.id) ? "Excluded" : matches.length ? "Potential duplicate" : "Unlinked";
+    const status = owner ? "Linked" : excluded.has("pos:exclude:"+c.id) ? "Excluded" : (matches.length || c.peers.length) ? "Potential duplicate" : "Unlinked";
     return {...c,status,owner:owner ? owner.id : "",matches};
   });
   return {rows,accounts:accounts.map(a=>({id:a.id,name:a.getString("name"),customer:a.getString("pos_customer_id"),pending:a.getString("pos_pending")}))};
 }
 
+// Count matching provider identities before selection, including across pages.
+// Keep only counts so repeated placeholder names cannot create quadratic output.
+function flagPeers(customers) {
+  const counts=new Map();
+  const keys=c=>[["Name",business(c.label)],["Email",norm(c.email)],["Phone",phone(c.phone)],["Code",norm(c.code)]]
+    .filter(([,value])=>value).map(([field,value])=>field+":"+value);
+  for (const c of customers) for (const k of keys(c)) counts.set(k,(counts.get(k)||0)+1);
+  for (const c of customers) c.peers=keys(c).filter(k=>counts.get(k)>1)
+    .map(k=>k.split(":")[0]+" ("+(counts.get(k)-1)+" other "+(counts.get(k)===2?"ID":"IDs")+")");
+}
+
 function directory(auth, body) {
   const manager = ["manager","administrator"].includes(auth.getString("role"));
   const changes = body.changes;
-  const customers = loyverseCustomers("");
+  const customers = require(`${__hooks}/lib/customer-cache.js`).customers(()=>loyverseCustomers(""),!!changes || body.refresh===true);
+  flagPeers(customers);
   const known = new Set(customers.map(c=>c.id));
   // A deleted provider customer must not strand the migration or prevent unlinking.
   for (const a of all($app,"accounts")) {
     const id = a.getString("pos_pending") || a.getString("pos_customer_id");
     if (id && !known.has(id)) {
-      customers.push({id,label:"Missing in Loyverse: "+id,email:"",phone:"",code:"",total_visits:0,last_visit:""});
+      customers.push({id,peers:[],label:"Missing in Loyverse: "+id,email:"",phone:"",code:"",total_visits:0,last_visit:""});
       known.add(id);
     }
   }
@@ -74,7 +86,7 @@ function directory(auth, body) {
       const {id,action,target,owner} = change;
       const c = rows.get(id);
       if (action==="import" && c.owner) continue;
-      if (change.snapshot && change.snapshot!==JSON.stringify([c.label,c.email,c.phone,c.code,c.status,c.matches.map(m=>[m.id,m.reasons])])) throw new BadRequestError("Preview changed. Refresh first.");
+      if (change.snapshot && change.snapshot!==JSON.stringify([c.label,c.email,c.phone,c.code,c.status,c.matches.map(m=>[m.id,m.reasons]),c.peers])) throw new BadRequestError("Preview changed. Refresh first.");
       if ((owner || "")!==c.owner) throw new BadRequestError("Ownership changed. Refresh first.");
       const conflicts = c.matches.filter(m=>m.reasons.includes("Conflict")).map(m=>m.id);
       if (!manager && (changes.length>1 || conflicts.length || !["link","unlink"].includes(action) || (c.owner && action==="link"))) throw new ForbiddenError("Manager required");
@@ -93,7 +105,7 @@ function directory(auth, body) {
       if (c.status==="Excluded") throw new BadRequestError("Restore excluded customer first");
       let dest;
       if (action==="import") {
-        if (conflicts.length || (c.matches.length && change.confirm!==true)) throw new BadRequestError("Confirm possible duplicate");
+        if (conflicts.length || ((c.matches.length || c.peers.length) && change.confirm!==true)) throw new BadRequestError("Confirm possible duplicate");
         dest = new Record(db.findCollectionByNameOrId("accounts"));
         dest.set("name",c.label);
         dest.set("phone",c.phone);

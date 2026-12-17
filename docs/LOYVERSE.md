@@ -37,3 +37,19 @@ global reconciliations. Retry a single-account operation on that account.
 Separate keys keep account refreshes from consuming global work. Completion
 clears the boundary in the same transaction as totals. This deliberately
 replays committed pages rather than trusting a potentially expired cursor.
+
+The directory also flags repeated normalized names, phone numbers, emails
+and customer codes across Loyverse pages before any selection is applied.
+Counts refer to other provider IDs sharing that field. A shared phone or
+name is evidence for review only. Importing such a row as a new account
+requires explicit confirmation, even when no matching CRM account exists.
+
+With a valid CRM_TOKEN_ENCRYPTION_KEY, review reuses an encrypted server
+snapshot for up to five minutes. The snapshot is partitioned into bounded
+ciphertext records in the server-only key/value collection and scoped to
+the provider endpoint and access token. Key changes require a fresh read.
+Refresh from Loyverse bypasses the cache. All modifications fetch current
+provider data before validating the preview. CRM matches and exclusions
+are recalculated from live records. Without an encryption key the directory
+reads directly from Loyverse. Hourly cleanup removes expired snapshots.
+Protect backups as they can retain prior encrypted snapshots.
