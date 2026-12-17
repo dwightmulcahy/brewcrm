@@ -69,7 +69,7 @@ test('overdue contact retains accepted and resolved state across dashboard visit
   const {account}=await api.account('Overdue cafe');
   const product=await api.call('POST','/api/crm/products',{name:'Recurring IPA',pack:'draft',active:true,origin_kind:'brewed',crc:20,usd:1});
   await api.call('POST','/api/crm/variant-history',{variant:'repeat-ipa',pack:'draft',milliliters:500,product:product.id,effective:'2020-01-01'});
-  for(const days of [61,47,33,19]) await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Sale',external_id:'loyverse:queue'+days,pos_lines:JSON.stringify([{variant:'repeat-ipa',quantity:4}]),amount:20,occurred_at:new Date(Date.now()-days*86400000).toISOString()},'super');
+  for(const days of [173,159,145,131,117,103,61,47,33,19]) await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Sale',external_id:'loyverse:queue'+days,pos_lines:JSON.stringify([{variant:'repeat-ipa',quantity:4}]),amount:20,occurred_at:new Date(Date.now()-days*86400000).toISOString()},'super');
   await signInAdmin(page);
   await page.route('**/api/crm/status',async route=>{
     const response=await route.fetch(),json=await response.json();
@@ -81,6 +81,9 @@ test('overdue contact retains accepted and resolved state across dashboard visit
   const item=panel.locator('article').filter({hasText:'Overdue cafe'});
   await expect(item).toContainText('5 days overdue');
   await expect(item).toContainText('Typical purchase');
+  await expect(item).toContainText('Follow up today');
+  await expect(item).toContainText('Frequency fell from 6 to 4');
+  await expect(item).toContainText('Mapped volume fell from 12.0 to 8.0 L');
   await expect(item).toContainText('2.0 L');
   await page.locator('#salesOverview summary').click();
   await expect(page.locator('#salesOverview')).toContainText('30 days ·');
@@ -90,4 +93,20 @@ test('overdue contact retains accepted and resolved state across dashboard visit
   await expect(item).toHaveCount(0);
   await panel.locator('summary').click();
   await expect(panel.locator('details')).toContainText('resolve');
+});
+
+test('reactivation prompts are snoozed for an inactive purchase cycle',async({page,api})=>{
+  const {account}=await api.account('Quiet shop');
+  for(const days of [152,138,124,110]) await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Sale',external_id:'loyverse:quiet'+days,amount:40,occurred_at:new Date(Date.now()-days*86400000).toISOString()},'super');
+  await signInAdmin(page);
+  await page.route('**/api/crm/status',async route=>{
+    const response=await route.fetch(),json=await response.json();
+    json.pos={last_sync:100,job:{id:'complete',state:'complete'}};
+    await route.fulfill({response,json});
+  });
+  await page.locator('[data-route=sales]').click();
+  const item=page.locator('#dailyContacts article').filter({hasText:'Quiet shop'});
+  await expect(item).toContainText('Reactivation');
+  await item.getByText('Snooze 7 days').click();
+  await expect(item).toHaveCount(0);
 });

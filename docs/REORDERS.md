@@ -29,3 +29,12 @@ A missing package mapping makes the volume partial. The historical
 one-week comparison counts gaps at least as long as the current elapsed
 time and appears only with five comparable observations. No probability
 calibration is implied. Do not add these windows together.
+
+A single contact prompt can include several reasons. Compare consecutive
+90-day periods for at least a 30% drop in order frequency (minimum three
+previous orders) or mapped volume. Skip volume comparisons with incomplete
+mappings. Flag a skipped product after at least two earlier purchase receipts
+and no new purchase of that product in any package. From the eighth day of
+the month, flag mapped volume below 70% of prorated active deal estimates.
+After at least 90 days and three typical intervals, verify that the business
+is operating before discussing a restock. These are review prompts only.

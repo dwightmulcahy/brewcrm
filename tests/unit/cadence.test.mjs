@@ -98,3 +98,17 @@ test('next-order medians group same-day orders and condition on observed elapsed
   data.at(-1).pos_lines='invalid';
   assert.equal(orderEstimate(data,{elapsed:11},map,4).liters,null);
 });
+
+const signals=runInNewContext(src.slice(src.indexOf('const purchaseDay ='),src.indexOf('async function variantLookup'))+src.slice(src.indexOf('function observedPurchases('),src.indexOf('function customerHealth('))+src.slice(src.indexOf('function monthPace('),src.indexOf('function historicalPace('))+src.slice(src.indexOf('function accountSignals('),src.indexOf('function reorderContacts('))+'\naccountSignals');
+test('decline evidence respects incomplete mappings, package substitutions and partial months',()=>{
+  const now=Date.parse('2026-04-15T12:00:00Z');
+  const row=(age,variant)=>({id:String(age),amount:20,occurred_at:new Date(now-age*day).toISOString(),pos_lines:JSON.stringify([{quantity:1,variant}])});
+  const prior=[100,120,140].map(n=>row(n,'ipa'));
+  const mappings={find:v=>v==='unknown'?null:{name:v,product_name:v,product:v.split('-')[0],pack:v,milliliters:1000}};
+  const reasons=rows=>signals(rows,mappings,[{stage:'recurring',est_liters_month:20,value:0}],{elapsed:2,typical:20},'CRC',now).join(' ');
+  const result=reasons([...prior,row(2,'lager')]);
+  for(const phrase of ['Frequency fell','Mapped volume fell','Below monthly pace','No ipa']) assert.ok(result.includes(phrase));
+  assert.doesNotMatch(reasons([...prior,row(2,'ipa-can')]),/No ipa/);
+  assert.doesNotMatch(reasons([...prior,row(2,'unknown')]),/No ipa|Mapped volume|Below monthly/);
+  assert.match(signals(prior,mappings,[],{elapsed:100,typical:20},'CRC',now).join(' '),/Reactivation/);
+});
