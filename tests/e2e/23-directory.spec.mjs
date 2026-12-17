@@ -56,3 +56,21 @@ test('review multiple pages, exclude and restore, import, reassign and refresh',
   await page.locator('#posFull').click();
   await expect(page.locator('.panel').filter({hasText:'Loyverse POS'})).toContainText('3 receipts');
 });
+
+test('admin cancels the displayed job and sees the recovery action',async({page})=>{
+  await signInAdmin(page);
+  let state='running';
+  await page.route('**/api/crm/status',async route=>{
+    const response=await route.fetch(), json=await response.json();
+    json.pos.job={id:'current',state,expires:Date.now()+60000,pages:1,scanned:250};
+    await route.fulfill({response,json});
+  });
+  await page.route('**/api/crm/sync/pos/cancel',async route=>{
+    expect(route.request().postDataJSON()).toEqual({id:'current'});
+    state='cancelled';
+    await route.fulfill({json:{cancelled:true}});
+  });
+  await page.goto('/#/settings');
+  await page.getByRole('button',{name:'Cancel sync'}).click();
+  await expect(page.getByText(/Earlier pages may be saved/)).toBeVisible();
+});

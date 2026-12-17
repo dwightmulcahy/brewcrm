@@ -192,7 +192,7 @@ describe('routes', () => {
     const flagged = authUser(rt.app, { must_change_password: true });
     assert.strictEqual(route('GET', '/api/crm/status').handler(requestEvent({ auth: flagged })).status, 200);
     const guarded = reg.routes.filter((r) => r.path.startsWith('/api/crm/') && !['/api/crm/status', '/api/crm/public-config', '/api/crm/google/callback'].includes(r.path));
-    assert.strictEqual(guarded.length, 19);
+    assert.strictEqual(guarded.length, 20);
     for (const r of guarded) assert.throws(() => r.handler(requestEvent({ auth: flagged })), ForbiddenError, r.path);
   });
 
@@ -693,4 +693,24 @@ test('ordinary account writes cannot bypass pending claims or linking controls',
   rt.app.save(record);
   const rows=route('POST','/api/crm/pos/directory').handler(requestEvent({auth})).body.rows;
   assert.equal(rows[0].status,'Potential duplicate');
+});
+
+test('administrator cancellation fences the running worker without advancing success',()=>{
+  const {rt,route,crm}=boot({LOYVERSE_ACCESS_TOKEN:'tok'},[{match:/receipts/,reply:()=>{
+    const {id}=crm.kvGet('loyverse:job');
+    assert.throws(()=>cancel(admin,'old'),/Refresh/);
+    cancel(admin,id);
+    assert.throws(()=>cancel(admin,id),/Refresh/);
+    return {json:{receipts:[]}};
+  }}]);
+  const admin=authUser(rt.app,{role:'administrator'});
+  const cancel=(auth,id)=>route('POST','/api/crm/sync/pos/cancel').handler(requestEvent({auth,body:{id}}));
+  assert.throws(()=>cancel(authUser(rt.app),'x'),/Administrator/);
+  assert.throws(()=>cancel(admin,'x'),/Refresh/);
+  const account=new Record(rt.app.findCollectionByNameOrId('accounts'),{pos_customer_id:'A'});
+  rt.app.save(account);
+  assert.throws(()=>crm.loyverseSync(),/cancelled/);
+  assert.equal(crm.kvGet('loyverse:job').state,'cancelled');
+  assert.equal(crm.kvGet('loyverse:job').cancelledBy,admin.id);
+  assert.equal(crm.kvGet('loyverse:watermark','unset'),'unset');
 });

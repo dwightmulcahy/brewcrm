@@ -2176,6 +2176,8 @@ route("settings", async (_, qs) => {
         ${s.pos?.configured ? `<p>${tr("Configured. Receipts for linked accounts sync every hour.")}</p>` : envWarning(["LOYVERSE_ACCESS_TOKEN"], tr("pull order history"))}
         <p class="small muted">${tr("Last sync:")} ${esc(ago(s.pos?.last_sync))} · ${spanish ? `Inactividad tras ${s.dormant_days} días sin pedidos.` : `Deals go dormant after ${s.dormant_days} days without an order.`}</p>
         ${s.pos?.job ? `<p role="status">${esc(s.pos.job.state==="running" && s.pos.job.expires<Date.now() ? "Interrupted" : s.pos.job.state)} · ${s.pos.job.pages} pages · ${s.pos.job.scanned} receipts</p>` : ""}
+        ${s.pos?.job?.state==="running" && pb.authStore.record.role==="administrator" ? '<button class="btn" id="posCancel">Cancel sync</button>' : ""}
+        ${s.pos?.job?.state==="cancelled" ? '<p>Earlier pages may be saved. Run Sync now to refresh totals.</p>' : ""}
         <button class="btn" id="posFull" ${s.pos?.configured ? "" : "disabled"}>Reconcile lookback</button>
         <button class="btn" id="sqSync" ${s.pos?.configured ? "" : "disabled"}>${tr("Sync now")}</button>
       </section>
@@ -2228,6 +2230,10 @@ route("settings", async (_, qs) => {
   const gd = $("#gDisc");
   if (gd) gd.addEventListener("click", async () => { if (!confirm(tr("Disconnect Gmail?"))) return; await busy(gd, () => api("/google/disconnect", { method: "POST" })); render(); });
   const sq = $("#sqSync");
+  if ($("#posCancel")) $("#posCancel").onclick=async()=>{
+    await busy($("#posCancel"),()=>api("/sync/pos/cancel",{method:"POST",body:{id:s.pos.job.id}}));
+    render();
+  };
   if ($("#posFull")) $("#posFull").onclick=async()=>{await busy($("#posFull"),()=>api("/sync/pos",{method:"POST",body:{full:true}}));render();};
   if (sq) sq.addEventListener("click", async () => { const r = await busy(sq, () => api("/sync/pos", { method: "POST" })); toast(r.note || r.skipped || (spanish ? `${r.updated} cuentas actualizadas, ${r.created} recibos nuevos` : `${r.updated} accounts updated, ${r.created} new receipts`)); render(); });
 });

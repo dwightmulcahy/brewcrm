@@ -18,3 +18,13 @@ Back up the PocketBase data directory before upgrading. The migration moves ever
 The hourly scan and **Sync now** overlap the previous successful watermark by one hour. **Reconcile lookback** rescans the window configured by LOYVERSE_LOOKBACK_DAYS (default 365). **Refresh receipts** on a linked account scans the same window and applies changes involving that account without advancing the shared watermark. Loyverse has no account filter on this endpoint. Cancellations must be reported by the provider. Absence from an incremental page does not imply cancellation.
 
 Reload Settings to check the latest job state, pages and scanned receipts. A failed scan can leave completed pages visible until retry finishes recalculating totals. Retry from the last successful watermark using Sync now, or repeat the original account or lookback action. Receipt numbers make replay idempotent. The database lease expires five minutes after the last renewal if the worker exits. A superseded worker cannot commit another page. Credentials and raw provider errors are excluded from job status.
+
+### Cancelling a running scan
+
+An administrator can open Settings in a second signed-in tab, refresh the
+page, and choose Cancel sync for the displayed job. The server checks that
+job ID inside a transaction. An in-flight provider request can finish, but
+the cancelled worker cannot commit a new page or publish a success marker.
+Earlier pages remain stored. Treat totals as incomplete until Sync now
+finishes successfully. Repeat the same account refresh or reconciliation
+if that broader scan was cancelled.
