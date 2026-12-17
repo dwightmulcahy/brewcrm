@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const source=readFileSync('pb_public/app.js','utf8');
+const health=runInNewContext(source.slice(source.indexOf('const purchaseDay ='),source.indexOf('async function variantLookup'))+source.slice(source.indexOf('function observedPurchases('),source.indexOf('function historicalPace('))+'\ncustomerHealth');
+test('health volume factors respect incomplete periods, sparse mappings and legacy weights',()=>{
+  const now=Date.parse('2026-04-15T12:00:00Z');
+  const context={mappings:{find:()=>({milliliters:1000})},deals:[{est_liters_month:40,value:0}]};
+  const rows=[0,3,6,9,110].map(age=>({amount:10,occurred_at:new Date(now-age*86400000).toISOString(),pos_lines:JSON.stringify([{quantity:age===110?20:5}])}));
+  const score=(weights,time=now)=>health(rows,{elapsed:0,typical:3},weights,time,context);
+  assert.equal(score('0,0,0,10,10').score,75);
+  assert.equal(score('10,0,0').factors.length,1);
+  assert.equal(score('0,0,0,0,10',now-10*86400000),null);
+  rows.at(-1).pos_lines='bad';
+  assert.equal(score('0,0,0,10,0'),null);
+  assert.equal(score('0,0,0,0,10').score,75);
+  rows[0].pos_lines='bad';
+  assert.equal(score('0,0,0,0,10'),null);
+});

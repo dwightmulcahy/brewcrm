@@ -84,7 +84,7 @@ function status() {
       last_sync: kvGet("loyverse:last_sync", 0),
     },
     mail: { configured: mailConfigured(), sender: (() => { try { return $app.settings().meta.senderAddress; } catch (_) { return ""; } })() },
-    health_weights: env("CRM_HEALTH_WEIGHTS","50,25,25"),
+    health_weights: env("CRM_HEALTH_WEIGHTS","40,20,20,10,10"),
     dormant_days: parseInt(env("DORMANT_DAYS", "45"), 10),
     currency: env("CURRENCY", "CRC"),
     app_url: appUrl(),
