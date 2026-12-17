@@ -66,7 +66,7 @@ test('sales flags incomplete, unavailable or changing sync snapshots',async({pag
 });
 
 test('overdue contact retains accepted and resolved state across dashboard visits',async({page,api})=>{
-  const {account}=await api.account('Overdue cafe');
+  const {account}=await api.account('Overdue cafe',{}, {stage:'recurring',est_liters_month:100,value:200});
   const product=await api.call('POST','/api/crm/products',{name:'Recurring IPA',pack:'draft',active:true,origin_kind:'brewed',crc:20,usd:1});
   await api.call('POST','/api/crm/variant-history',{variant:'repeat-ipa',pack:'draft',milliliters:500,product:product.id,effective:'2020-01-01'});
   for(const days of [173,159,145,131,117,103,61,47,33,19]) await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Sale',external_id:'loyverse:queue'+days,pos_lines:JSON.stringify([{variant:'repeat-ipa',quantity:4}]),amount:20,occurred_at:new Date(Date.now()-days*86400000).toISOString()},'super');
@@ -80,6 +80,11 @@ test('overdue contact retains accepted and resolved state across dashboard visit
   const panel=page.locator('#dailyContacts');
   const item=panel.locator('article').filter({hasText:'Overdue cafe'});
   await expect(item).toContainText('5 days overdue');
+  const paceFile=page.waitForEvent('download');
+  await page.locator('#paceCsv').click();
+  const current=await (await import('node:fs/promises')).readFile(await (await paceFile).path(),'utf8');
+  expect(current).toContain(account.id+',');
+  expect(current).toContain(',100.00,');
   const accuracy=page.waitForEvent('download');
   await page.locator('#accuracyCsv').click();
   const reportFile=await accuracy;
