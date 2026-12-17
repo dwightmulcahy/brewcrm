@@ -192,7 +192,7 @@ describe('routes', () => {
     const flagged = authUser(rt.app, { must_change_password: true });
     assert.strictEqual(route('GET', '/api/crm/status').handler(requestEvent({ auth: flagged })).status, 200);
     const guarded = reg.routes.filter((r) => r.path.startsWith('/api/crm/') && !['/api/crm/status', '/api/crm/public-config', '/api/crm/google/callback'].includes(r.path));
-    assert.strictEqual(guarded.length, 21);
+    assert.strictEqual(guarded.length, 22);
     for (const r of guarded) assert.throws(() => r.handler(requestEvent({ auth: flagged })), ForbiddenError, r.path);
   });
 
@@ -751,4 +751,25 @@ test('sales CSV restricts representatives, neutralizes formulas and groups refun
   assert.doesNotMatch(report(manager,{salesperson:rep.id}),/Private/);
   assert.throws(()=>report(rep,{through:'2026-02-30'}),BadRequestError);
   assert.throws(()=>report(rep,{through:'2026-02-01',from:'2026-03-01'}),BadRequestError);
+});
+
+test('opportunities isolate owners and retain terminal decisions despite stale tabs',()=>{
+  const {rt,route}=boot();
+  rt.app.defineCollection('opportunity_events');
+  const owner=authUser(rt.app),other=authUser(rt.app),admin=authUser(rt.app,{role:'administrator'});
+  const a=new Record(rt.app.findCollectionByNameOrId('accounts'),{owner:owner.id});
+  rt.app.save(a);
+  const send=(action,sequence,auth=owner)=>route('POST','/api/crm/opportunities').handler(requestEvent({auth,body:{action,sequence,account:a.id,cycle:'reorder:2026-01-01'}})).body;
+  assert.throws(()=>send('wrong',0),BadRequestError);
+  assert.throws(()=>send('accept',0,other),ForbiddenError);
+  assert.throws(()=>send('accept',0),/Purchase history/);
+  rt.app.save(new Record(rt.app.findCollectionByNameOrId('touches'),{account:a.id,type:'order',source:'loyverse',amount:1,occurred_at:'2026-01-01T12:00:00Z'}));
+  send('accept',0);
+  assert.throws(()=>send('dismiss',0),/changed/);
+  send('snooze',1,admin);
+  assert.ok(send('list')[0].until>Date.now());
+  assert.equal(send('list',0,other).length,0);
+  send('resolve',2);
+  assert.throws(()=>send('accept',3),/changed/);
+  assert.deepEqual(send('list',0,admin).map(e=>e.action),['resolve','snooze','accept']);
 });

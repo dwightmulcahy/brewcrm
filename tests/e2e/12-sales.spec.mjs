@@ -64,3 +64,24 @@ test('sales flags incomplete, unavailable or changing sync snapshots',async({pag
     await expect(page.locator('#customer')).toHaveCount(0);
   }
 });
+
+test('overdue contact retains accepted and resolved state across dashboard visits',async({page,api})=>{
+  const {account}=await api.account('Overdue cafe');
+  for(const days of [61,47,33,19]) await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Sale',external_id:'loyverse:queue'+days,amount:20,occurred_at:new Date(Date.now()-days*86400000).toISOString()},'super');
+  await signInAdmin(page);
+  await page.route('**/api/crm/status',async route=>{
+    const response=await route.fetch(),json=await response.json();
+    json.pos={last_sync:100,job:{id:'test',state:'complete'}};
+    await route.fulfill({response,json});
+  });
+  await page.locator('[data-route=sales]').click();
+  const panel=page.locator('#dailyContacts');
+  const item=panel.locator('article').filter({hasText:'Overdue cafe'});
+  await expect(item).toContainText('5 days overdue');
+  await item.getByText('Accept').click();
+  await expect(item.getByText('Accept')).toBeDisabled();
+  await item.getByText('Resolve').click();
+  await expect(item).toHaveCount(0);
+  await panel.locator('summary').click();
+  await expect(panel.locator('details')).toContainText('resolve');
+});
