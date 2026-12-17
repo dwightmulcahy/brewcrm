@@ -975,7 +975,7 @@ function salesOverview(rows,contacts,id,format,consistent) {
   const partial=included.some(r=>r.months.get(current)?.unknown);
   const open=contacts.filter(c=>!id||c.a.id===id);
   const windows=[7,14,30].map(n=>{
-    const due=open.filter(c=>c.p.typical-c.p.elapsed<=n && c.p.elapsed<=2*c.p.typical);
+    const due=open.filter(c=>!c.p.seasonal && c.p.typical-c.p.elapsed<=n && c.p.elapsed<=2*c.p.typical);
     const volume=due.reduce((sum,c)=>sum+(c.order.liters||0),0);
     return `<p>${n} days · ${due.length} accounts · ${volume.toFixed(1)} L${due.some(c=>c.order.liters===null)?" (partial)":""} · ${format(due.reduce((sum,c)=>sum+c.order.cents,0))}</p>`;
   });
@@ -1031,6 +1031,8 @@ function accountSignals(receipts,mappings,deals,cadence,currency,now=Date.now())
   const recent=observedPurchases(current,mappings,now),past=observedPurchases(previous,mappings,now);
   const a=recent.windows.at(-1),b=past.windows.at(-1);
   const reasons=[];
+  if (cadence.seasonal) reasons.push("Possible seasonal closure. Verify opening dates before proposing an order.");
+  if (cadence.drift) reasons.push("Typical interval changed by at least 50% across the last two groups of three gaps. Confirm the ordering schedule.");
   if (cadence.elapsed>=90 && cadence.elapsed>=3*cadence.typical)
     reasons.push("Reactivation · confirm the business is open before proposing a restock.");
   if (b.orders>=3 && a.orders<=0.7*b.orders)
@@ -1098,7 +1100,7 @@ function dailySummary(customers,due,contacts,commitments,consistent,link,money) 
   const balances=commitments.filter(c=>ids.has(c.account));
   const attention=new Set([...due.map(a=>a.id),...open.map(c=>c.a.id),...balances.map(c=>c.account)]);
   const risk=open.filter(c=>["At risk","Needs attention","Dormant"].includes(c.health?.label));
-  const active=open.filter(c=>c.p.elapsed<=2*c.p.typical);
+  const active=open.filter(c=>!c.p.seasonal && c.p.elapsed<=2*c.p.typical);
   return `<section class="panel" id="todaySummary"><h2>Today · ${attention.size} ${attention.size===1?"account":"accounts"} to review</h2>
     ${consistent?`<p>${open.length} reorder opportunities · ${open.filter(c=>c.p.overdue).length} overdue · ${money(active.reduce((n,c)=>n+c.order.cents,0))} potential from active cycles</p>`:""}
     ${risk.length?`<p>Health alerts · ${risk.map(c=>link(c.a)+" ("+esc(c.health.label)+")").join(" · ")}</p>`:""}
@@ -1134,7 +1136,7 @@ async function reorderSupply(button,contacts,orders,mappings,account) {
     grouped.get(r.account).push(r);
   }
   for (const c of contacts) {
-    if ((account && c.a.id!==account) || c.p.elapsed>c.p.typical*2) continue;
+    if ((account && c.a.id!==account) || c.p.seasonal || c.p.elapsed>c.p.typical*2) continue;
     for (const item of reorderEvidence(grouped.get(c.a.id),c.p,mappings,30).likely) {
       const m=item.mapping;
       if (m.origin_kind!=="brewed" || !["draft","sixtel","can12","can16"].includes(m.pack) || mappings.find(m.variant,today)?.id!==m.id) continue;
@@ -1950,8 +1952,15 @@ function purchaseCadence(receipts,now=Date.now()) {
   const variability = mean(gaps.map(n=>Math.abs(n-typical)));
   const elapsed = today-days.at(-1);
   const due = days.at(-1)+Math.round(typical);
-  const confidence = gaps.length>=6 && variability<=typical/3 && elapsed<=typical*2 ? "Moderate" : "Low";
-  return {typical,average:mean(gaps),variability,elapsed,confidence,overdue:Math.max(0,today-due),
+  const calendar=new Date(today*86400000);
+  const thisMonth=calendar.getUTCMonth(),year=calendar.getUTCFullYear();
+  const observed=new Set(days.map(n=>new Date(n*86400000).toISOString().slice(0,7)));
+  const monthKey=(y,offset)=>new Date(Date.UTC(y,thisMonth+offset,1)).toISOString().slice(0,7);
+  const seasonal=typical<=31 && !observed.has(monthKey(year,0)) && [year-1,year-2].every(y=>
+    !observed.has(monthKey(y,0)) && observed.has(monthKey(y,-1)) && observed.has(monthKey(y,1)));
+  const drift=gaps.length>=6 && Math.abs(median(gaps.slice(-3))/median(gaps.slice(-6,-3))-1)>=0.5;
+  const confidence = !seasonal && !drift && gaps.length>=6 && variability<=typical/3 && elapsed<=typical*2 ? "Moderate" : "Low";
+  return {seasonal,drift,typical,average:mean(gaps),variability,elapsed,confidence,overdue:Math.max(0,today-due),
     expected:new Date(due*86400000).toISOString().slice(0,10),count:days.length};
 }
 
@@ -2142,7 +2151,7 @@ function visitBrief(account,receipts,mappings,cadence,balances,consistent) {
   const blocked=!orders || orders.some(r=>r.remaining>0);
   const recent=sales.slice(0,6);
   const favorite=observedPurchases(recent,mappings).preferences.find(p=>p.receipts.size>=2);
-  const estimate=cadence && consistent && !blocked ? expectedOrder(sales,cadence,mappings,7):null;
+  const estimate=cadence && !cadence.seasonal && consistent && !blocked ? expectedOrder(sales,cadence,mappings,7):null;
   return `<details id="visitBrief"><summary>Prepare for visit</summary>
     ${orders?wholesalePanel(orders,[{id:account,name:"Review order"}]):"<p>Check open commitments with a manager.</p>"}
     <p>${blocked?"Confirm outstanding deliveries before offering additional stock.":estimate?
@@ -2186,6 +2195,8 @@ async function productHistory(account) {
     ${purchaseReport(receipts,mappings,deals)}
     <section aria-label="Purchase frequency"><h3>Observed POS purchases</h3>
     ${cadence ? `<p>Typical interval ${cadence.typical} days · last purchase ${cadence.elapsed} days ago · ${cadence.confidence} confidence</p>
+    ${cadence.seasonal?"<p>Possible seasonal closure. The same month had no orders in both prior years despite adjacent purchases. Excluded from projected reorder totals.</p>":""}
+    ${cadence.drift?"<p>Ordering interval changed by at least 50%. Confirm the ordering schedule.</p>":""}
     <p>Estimated reorder around ${cadence.expected}${cadence.overdue ? " · "+cadence.overdue+" days overdue" : ""}</p>
     <p class="small muted">${cadence.count} purchase days · average interval ${cadence.average.toFixed(1)} days · mean deviation from median ${cadence.variability.toFixed(1)} days. Check open orders and stock before contacting.</p>` :
     "At least four distinct purchase days are needed to estimate an interval."}
