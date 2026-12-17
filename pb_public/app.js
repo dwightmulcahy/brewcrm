@@ -1703,7 +1703,10 @@ async function productHistory(account) {
     const data = result.data;
     const demand = data.demand.find(row=>row.event_id===id);
     const rows = [
-      ...data.stocks.filter(s=>s.physical_pool).map(s=>tr("Availability")+" · "+s.name+" · "+s.stock_type+" · "+(s.volume_ml ?? "—")+" ml"),
+      ...(data.allocation||[]).map(s=>s.name+" · "+s.stock_type+
+        " · Physical "+(s.volume_ml ?? "unknown")+" ml · Reserved "+s.reserved_ml+" ml · "+
+        (s.available_ml===null?"Availability unverified":s.shortfall_ml?"Shortfall "+s.shortfall_ml+" ml":"Available "+s.available_ml+" ml")),
+      ...(!data.allocation?["Allocation unavailable. Check stock mappings and commitments."]:[]),
       ...data.schedule.map(b=>tr("Schedule")+" · #"+b.beer_id+" · "+b.ready_date),
       ...data.capacity.map(c=>tr("Capacity")+" · "+c.kind+" · "+c.capacity_ml+" ml"),
     ];

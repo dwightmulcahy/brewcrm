@@ -11,6 +11,9 @@ test('real BrewForecast reports physical stock separately from remaining orders'
     const {status,data}=await post('v1/wholesale',{});
     expect(status).toBe('stale-pos');
     expect(data.stocks.find(s=>s.physical_pool && s.stock_type==='draft').volume_ml).toBe(78240);
+    expect(data.allocation.find(s=>s.stock_type==='draft')).toMatchObject({
+      volume_ml:78240,reserved_ml:remaining*19560,available_ml:null,shortfall_ml:null
+    });
     expect(data.demand.map(d=>[d.event_id,d.committed_ml])).toEqual(remaining?[[quote.id,remaining*19560]]:[]);
   }
   await order({kind:'commit',quantity:3,key:'contract-commit-001'});
