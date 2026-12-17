@@ -42,3 +42,9 @@ heuristic, not a calibrated churn probability.
 Account seasonality compares repeated calendar months only, excluding the current month. Missing observations are never imputed as zero. Refunds reduce net totals. Average liters per positive receipt is withheld for incomplete mappings.
 
 Monthly CSV includes each customer's percentage of selected gross positive sales before refunds. Selecting a single account gives 100% when it bought anything. A zero denominator produces an empty share. Buyer status uses all prior imported months even with a later start filter. First-observed means the earliest positive purchase month on file, retained means a purchase in the preceding calendar month, and reactivated means a return after one or more missing months. Refund-only periods are no-purchase. Missing imports can look like gaps. Use full calendar months for comparisons.
+
+### Dashboard data budget
+
+The dashboard requests full details for the last 180 days and compact receipt headers for earlier history. Older positive receipt details are requested in batches of 40 only where needed to complete the six most recent buying days per account. Sales dates use Costa Rica time. The account drill-down still requests complete history. Total header transfer therefore still grows with purchase history.
+
+In the synthetic unit fixture, 50,000 older receipts across 100 accounts needed 600 line records in 15 batches. The local test took about 0.69 s including fixture creation, without database or network latency. A separate PocketBase directory benchmark with 12,501 simulated provider customers measured 1.725 s cold, 1.400 s warm, 1.610 s after restart and 1.559 s for forced refresh. Only the first and forced reads fetched provider pages (51 each). These are development measurements.

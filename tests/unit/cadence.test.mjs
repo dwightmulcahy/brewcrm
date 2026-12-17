@@ -124,3 +124,21 @@ test('reorder evidence combines same-day variants and excludes occasional format
   assert.equal(result.order.within,0);
   assert.equal(evidence(receipts,{elapsed:1},map,14).order.within,6);
 });
+
+const loadDashboard=runInNewContext(src.slice(src.indexOf('const purchaseDay ='),src.indexOf('async function variantLookup'))+src.slice(src.indexOf('async function dashboardReceipts('),src.indexOf('route("sales",'))+'\ndashboardReceipts');
+test('large dashboard keeps old headers and hydrates only the last six active days',async()=>{
+  const older=Array.from({length:50000},(_,i)=>({...sale(-200-Math.floor(i/100)),account:String(i%100),external_id:'loyverse:'+i,id:String(i)}));
+  let requested=0;
+  const rows=await loadDashboard({getFullList:async({filter,fields})=>{
+    if(filter.includes('occurred_at')) return filter.includes('>=')?[]:older;
+    assert.equal(fields,'id,pos_lines');
+    const ids=filter.split(" || ").map(term=>term.split("'")[1]);
+    assert.ok(ids.length<=40);
+    requested+=ids.length;
+    return ids.map(id=>({id,pos_lines:'[]'}));
+  }},start);
+  assert.equal(rows.length,50000);
+  assert.equal(requested,600);
+  assert.equal(rows[599].pos_lines,'[]');
+  assert.equal(rows[600].pos_lines,undefined);
+});
