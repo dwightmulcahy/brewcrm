@@ -46,3 +46,18 @@ The harness uses two loopback servers, fixture credentials and temporary databas
 
 ## Receipt corrections
 If a receipt is cancelled or moves to an unlinked customer, sync removes its imported order from CRM totals. Ledger history remains intact. A mismatched ledger receipt blocks projection. Verify customer assignment and original receipt in Loyverse, correct the source and sync again. A conflicting manual record or incomplete 400-page scan stops watermark advancement.
+
+### Remaining stock by physical pool
+
+BrewForecast owns physical counts, POS consumption and scheduled batches.
+BrewCRM subtracts only remaining committed milliliters from each physical
+pool. Quotes, cancellations and matched sales reserve nothing. Sixtels
+use draft stock. Cans use the physical can pool when present and otherwise
+draw from draft. The result is before packaging loss and safety stock.
+Scheduled batches do not increase current availability.
+
+The projection must account for every request event ID exactly once.
+Duplicate, missing or unmatched allocations suppress availability. With
+an unknown count or stale POS watermark, show reservations without an
+available quantity. The result is advisory and does not reserve stock
+inside BrewForecast or write any inventory transaction.

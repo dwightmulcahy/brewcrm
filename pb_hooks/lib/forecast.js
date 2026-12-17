@@ -19,6 +19,7 @@ function projection(events,base,secret) {
     if (!Number.isFinite(age) || age < -60000 || age > 300000) return {status:"stale"};
     const watermark = Date.parse(data.receipt_watermark);
     const stale = !Number.isFinite(watermark) || Date.now() - watermark > 86400000;
+    data.allocation=require(`${__hooks}/lib/supply.js`).allocate(data,events,stale);
     return {status:stale ? "stale-pos" : "ok",data};
   }
   return {status:"unavailable"};

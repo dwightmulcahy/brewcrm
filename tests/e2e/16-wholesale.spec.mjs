@@ -14,9 +14,11 @@ test('wholesale projection refresh and cancellation across the PocketBase bounda
   const status = dlg.locator('#whStatus');
   await expect(status).toContainText('committed · 39120 ml');
   await expect(status).toContainText('Capacity');
+  await expect(status).toContainText('Shortfall 38120 ml');
   await dlg.locator('#whRefresh').click();
   await expect(status).toContainText('39120 ml');
   await dlg.locator('#whState').selectOption('cancelled');
   await dlg.locator('#whSave').click();
   await expect(status).toContainText('cancelled · 0 ml');
+  await expect(status).toContainText('Available 1000 ml');
 });
