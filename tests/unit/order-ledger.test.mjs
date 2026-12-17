@@ -36,6 +36,11 @@ test('wholesale order ledger enforces state, custody, money, idempotency and aut
   assert.throws(()=>send('commit',{quantity:3}),/Map the product/);
   product.set('variant_key','v-keg');rt.app.save(product);
   assert.equal(send('commit',{quantity:3}).remaining,3);
+  assert.equal(send('attention').items[0].remaining,3);
+  assert.equal(send('attention',{},rep).items.length,0);
+  account.set('owner',rep.id); rt.app.save(account);
+  assert.equal(send('attention',{},rep).items[0].remaining,3);
+  assert.equal('due' in send('attention',{},rep).items[0],false);
   assert.throws(()=>send('commit',{quantity:3}),/Invalid commitment/);
   assert.throws(()=>send('cancel',{quantity:4}),/Quantity exceeds/);
   assert.throws(()=>send('deliver',{quantity:1}),/Unique POS receipt/);
@@ -63,12 +68,15 @@ test('wholesale order ledger enforces state, custody, money, idempotency and aut
   assert.throws(()=>send('payment',{receipt:'txn2',amount_minor:3001}),/Payment exceeds/);
   const keg={receipt:'dep1',asset:'KEG-1',amount_minor:900};
   assert.equal(send('collect',keg).held_minor,900);
+  const outstanding=send('attention').items.find(i=>i.quote===quote);
+  assert.deepEqual([outstanding.remaining,outstanding.due,outstanding.collect,outstanding.held,outstanding.overdue],[2,3000,100,900,1]);
   assert.throws(()=>send('collect',{...keg,receipt:'dep2'}),/Invalid keg/);
   assert.throws(()=>send('release',{...keg,receipt:'dep2'}),/Invalid keg/);
   assert.equal(send('refund',{receipt:'refund-1',amount_minor:1000}).refunded_minor,1000);
   assert.throws(()=>send('refund',{receipt:'refund-1',amount_minor:100}),/Invalid refund/);
   assert.throws(()=>send('return',{asset:'KEG-2'}),/not in order custody/);
   assert.equal(send('return',{asset:'KEG-1'}).deposit_minor,0);
+  assert.equal(send('attention').items.find(i=>i.quote===quote).release,900);
   assert.throws(()=>send('return',{asset:'KEG-1'}),/not in order custody/);
   assert.equal(send('deliver',{...first,quote:other,key:'reuse-delivery-key',receipt:'sale-2'}).delivered,1);
   assert.equal(send('cancel',{quantity:2}).remaining,0);

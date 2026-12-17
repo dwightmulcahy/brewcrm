@@ -97,3 +97,17 @@ test('wholesale page displays empty and disabled states and supports case delive
   await page.getByRole('link',{name:'Wholesale orders'}).click();
   await expect(page.getByText('Wholesale orders are disabled.')).toBeVisible();
 });
+
+test('sales links remaining commitments to the wholesale ledger',async({api,page})=>{
+  const {account}=await api.account('Outstanding delivery');
+  const post=(path,body)=>api.call('POST','/api/crm/'+path,body);
+  const product=await post('products',{name:'Attention IPA',pack:'sixtel',active:true,origin_kind:'brewed',variant_key:'attention-test',crc:50000,usd:110});
+  const q=await post('product-events',{account:account.id,product:product.id,kind:'quote',quantity:2,currency:'CRC'});
+  await post('v1/orders',{quote:q.id,kind:'commit',key:'attention-commit-001',quantity:2});
+  await signInAdmin(page);
+  await page.locator('[data-route=sales]').click();
+  const row=page.locator('#wholesaleAttention p').filter({hasText:'Outstanding delivery'});
+  await expect(row).toContainText('2 sixtel outstanding');
+  await row.getByRole('link').click();
+  await expect(page.getByRole('heading',{name:'Wholesale orders'})).toBeVisible();
+});

@@ -86,8 +86,36 @@ function projectionOrders(app) {
   return orders;
 }
 
+// Group once per quote so dashboard cost scales with events, not quotes × events.
+function attention(app,auth) {
+  const manager=["manager","administrator"].includes(auth.getString("role"));
+  const owned=new Set(app.findRecordsByFilter("accounts",manager?"id != ''":"owner = {:owner}","id",0,0,{owner:auth.id}).map(a=>a.id));
+  const groups=new Map(),items=[];
+  for (const event of entries(app)) {
+    if (!groups.has(event.quote)) groups.set(event.quote,[]);
+    groups.get(event.quote).push(event);
+  }
+  for (const q of app.findRecordsByFilter("product_events","kind = 'quote'","id",0,0)) {
+    const account=q.getString("account");
+    if (!owned.has(account) || !groups.has(q.id)) continue;
+    const state=snapshot(groups.get(q.id),q.id,Date.now());
+    const item={account,quote:q.id,product:q.getString("product_name"),pack:q.getString("pack"),remaining:state.remaining};
+    if (manager) {
+      item.currency=state.currency;
+      item.due=state.due_minor;
+      item.held=state.held_minor;
+      item.collect=state.assets.reduce((sum,a)=>sum+(a.returned?0:a.deposit_minor-a.held_minor),0);
+      item.release=state.assets.reduce((sum,a)=>sum+(a.returned?a.held_minor:0),0);
+      item.overdue=state.overdue.length;
+    }
+    if (item.remaining || item.due || item.held || item.collect || item.overdue) items.push(item);
+  }
+  return {status:"ok",items};
+}
+
 function ledger(app, auth, body) {
   if (env("WHOLESALE_ORDERS", "0") !== "1") return {status:"disabled"};
+  if (body.kind==="attention" && auth && auth.collection().name==="users") return attention(app,auth);
   if (!auth || auth.collection().name !== "users" || !["administrator","manager"].includes(auth.getString("role"))) throw new ForbiddenError("Manager required");
   if (!/^[a-zA-Z0-9]{15}$/.test(String(body.quote || ""))) reject("Invalid quote ID");
   const all = entries(app);
