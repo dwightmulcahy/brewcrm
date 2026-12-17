@@ -28,7 +28,7 @@ export function startMockServer(port) {
     if (p === "/api/v1/wholesale/projection") {
       if (req.headers.authorization !== "Bearer fixture-only-forecast-test-0000000001" || req.headers["x-brewforecast-request"] !== "1") return send(401,{});
       const demand = JSON.parse(body).events.map(e=>({...e,beer_id:1,committed_ml:e.state==="committed" ? e.quantity*19560 : 0}));
-      return send(200,{version:1,generated_at:new Date().toISOString(),receipt_watermark:new Date().toISOString(),demand,stocks:[{physical_pool:true,beer_id:1,name:"IPA",volume_ml:1000,stock_type:"draft"}],capacity:[{kind:"brite",capacity_ml:821448}],schedule:[{beer_id:1,ready_date:"2026-12-20"}]});
+      return send(200,{version:1,generated_at:new Date().toISOString(),receipt_watermark:new Date().toISOString(),demand,stocks:[{physical_pool:true,beer_id:1,name:"IPA",volume_ml:1000,stock_type:"draft"},{physical_pool:true,beer_id:2,name:"Amber",volume_ml:80000,stock_type:"draft"}],capacity:[{kind:"brite",capacity_ml:821448}],schedule:[{beer_id:1,ready_date:"2099-12-20",draft_ml:40000}]});
     }
 
     if (req.method === 'POST' && p === '/v1/places:searchText') {

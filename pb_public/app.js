@@ -1037,12 +1037,44 @@ function contactPanel(contacts,events,account) {
     ${history.length?`<details><summary>Decision history</summary>${history.sort((a,b)=>b.at.localeCompare(a.at)).map(e=>`<p>${esc(e.at)} · <a href="#/account/${esc(e.account)}">${esc(e.account)}</a> · ${esc(e.action)} · ${esc(e.actor)}</p>`).join("")}</details>`:""}</section>`;
 }
 
-function wholesalePanel(items,customers) {
+async function checkSupply(button,commitments) {
+  const output=button.nextElementSibling;
+  output.textContent="Checking BrewForecast…";
+  const result=await api("/v1/wholesale",{method:"POST",body:{}}).catch(()=>null);
+  const data=result?.data;
+  if (result?.status!=="ok" || !data?.allocation) {
+    output.textContent="Supply unverified. Confirm stock and receipt freshness before promising delivery.";
+    return;
+  }
+  const pools=data.allocation;
+  const lines=[];
+  for (const row of commitments) {
+    const demand=data.demand.find(d=>d.event_id===row.quote && d.committed_ml>0);
+    const kind=demand?.package==="can" && pools.some(p=>p.beer_id===demand.beer_id && p.stock_type==="can")?"can":"draft";
+    const pool=pools.find(p=>p.beer_id===demand?.beer_id && p.stock_type===kind);
+    let advice="Stock unverified";
+    if (pool && pool.available_ml!==null) {
+      advice="Physical "+pool.volume_ml+" ml · reserved "+pool.reserved_ml+" ml · available "+pool.available_ml+" ml";
+      if (pool.shortfall_ml>0) {
+        advice+=" · Shared pool short by "+pool.shortfall_ml+" ml. Confirm timing";
+        const next=data.schedule.find(b=>b.beer_id===pool.beer_id && b.ready_date>=purchaseDay(new Date().toISOString()) && b[kind+"_ml"]>0);
+        if (next) advice+=" · planned "+next.ready_date+" (unconfirmed)";
+        const alt=pools.find(p=>p.beer_id!==pool.beer_id && p.stock_type===kind && p.available_ml>=demand.committed_ml);
+        if (alt && demand.package!=="can") advice+=" · ask about substituting "+alt.name+" after checking packaging";
+      }
+    }
+    lines.push(`<p><a href="#/orders/${esc(row.account)}">${esc(row.product)}</a> · ${esc(advice)}</p>`);
+  }
+  output.innerHTML="<p>Shared totals across all customers. Do not add repeated pools. Checked "+esc(data.generated_at)+"</p>"+lines.join("");
+}
+
+function wholesalePanel(items,customers,allowSupply=false) {
   const names=new Map(customers.map(a=>[a.id,a.name]));
   const rows=items.filter(r=>names.has(r.account));
   if (!rows.length) return "";
   const manager=["administrator","manager"].includes(pb.authStore.record.role);
   return `<section class="panel" id="wholesaleAttention"><h2>Deliveries and balances</h2>
+    ${pb.authStore.record.role==="administrator" && allowSupply && rows.some(r=>r.remaining)?'<button type="button" class="btn" data-supply>Check delivery stock</button><div role="status"></div>':""}
     ${rows.map(r=>{
       const detail=[r.remaining && r.remaining+" "+r.pack+" outstanding",
         r.due && "Payment due "+fmtMoney(r.due/100,r.currency),
@@ -1130,13 +1162,15 @@ route("sales", async () => {
     });
     const due = customers.filter(a => isOverdue(a.next_followup_at) || pipeline.some(d => d.account === a.id && d.stage !== "lost" && isOverdue(d.next_followup_at)));
     const dormant = customers.filter(a => a.last_order_at && Date.now() - toDate(a.last_order_at) >= STATUS.dormant_days * 86400000);
-    view.innerHTML = `${salesOverview(overview,contacts,id,money,consistent)}${contactPanel(contacts,decisions,id)}${wholesalePanel(commitments,customers)}<section class="panel"><h2>${tr("Monthly POS sales after refunds")}</h2>${bars.join("") || tr("No POS sales in this period.")}</section>
+    view.innerHTML = `${salesOverview(overview,contacts,id,money,consistent)}${contactPanel(contacts,decisions,id)}${wholesalePanel(commitments,customers,true)}<section class="panel"><h2>${tr("Monthly POS sales after refunds")}</h2>${bars.join("") || tr("No POS sales in this period.")}</section>
       <div class="sales-grid"><section class="panel"><h2>${tr("Net purchases")}</h2>${customers.filter(a => buyers.has(a.id)).map(a => `<p>${link(a)} · ${money(buyers.get(a.id))}</p>`).join("") || tr("No purchases")}</section>
       <section class="panel"><h2>${tr("Follow up today or overdue")}</h2>${due.map(link).join("<br>") || tr("Nothing due")}<h2>${tr("Dormant accounts")}</h2>${dormant.map(link).join("<br>") || tr("None")}</section>
       <section class="panel"><h2>${tr("Estimated monthly pipeline")}</h2><p>${tr("Conversion")} ${pipeline.length ? Math.round(100*wins/pipeline.length)+"%" : "—"} · ${tr("Win rate")} ${closed ? Math.round(100*wins/closed)+"%" : "—"}</p>
       <p>${tr("Current stage · value · average age")}</p>${stages.join("")}</section></div>`;
   };
   $("#metrics").onclick=async e=>{
+    const supply=e.target.closest("[data-supply]");
+    if (supply) return busy(supply,()=>checkSupply(supply,commitments.filter(r=>r.remaining && (!$("#customer").value || r.account===$("#customer").value))));
     const button=e.target.closest("[data-follow]");
     if (!button) return;
     const {follow,account,cycle,sequence}=button.dataset;
