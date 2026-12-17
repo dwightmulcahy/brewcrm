@@ -59,7 +59,7 @@ function receiptMatch(app, q, event, variant) {
 }
 
 // Fold replacements over the original transaction without replaying custody or money.
-function mismatches(app, all, q, variant) {
+function activeReceipts(all, q) {
   const active = new Map();
   for (const row of all.filter(e=>e.quote===q.id)) {
     if (["deliver","refund"].includes(row.kind)) active.set(row.receipt,row);
@@ -69,7 +69,26 @@ function mismatches(app, all, q, variant) {
       active.set(row.receipt,{...original,receipt:row.receipt});
     }
   }
-  return Array.from(active.values()).filter(row=>!receiptMatch(app,q,row,variant));
+  return Array.from(active.values());
+}
+function mismatches(app,all,q,variant) {
+  return activeReceipts(all,q).filter(row=>!receiptMatch(app,q,row,variant));
+}
+function linkedReceipts(app,allowed) {
+  const groups=new Map(),result=new Set();
+  for (const e of entries(app)) {
+    if (!groups.has(e.quote)) groups.set(e.quote,[]);
+    groups.get(e.quote).push(e);
+  }
+  for (const q of app.findRecordsByFilter("product_events","kind = 'quote'","id",0,0)) {
+    const account=q.getString("account");
+    if (!allowed.has(account) || !groups.has(q.id)) continue;
+    const rows=groups.get(q.id),variant=rows.find(e=>e.kind==="commit")?.variant_id;
+    for (const e of activeReceipts(rows,q)) {
+      if (variant && receiptMatch(app,q,e,variant)) result.add(account+":loyverse:"+e.receipt);
+    }
+  }
+  return result;
 }
 
 function projectionOrders(app) {
@@ -220,4 +239,4 @@ function overdueFor(app,user,now) {
 }
 
 
-module.exports = { ledger, projectionOrders, overdueFor };
+module.exports = { linkedReceipts, ledger, projectionOrders, overdueFor };

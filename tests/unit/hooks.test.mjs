@@ -868,3 +868,22 @@ test('custom deal packages validate quantities and prices before calculating mix
   assert.equal(JSON.parse(d.getString('package_estimate')).custom[0].label,'IPA bottle');
   for(const custom of [null,Array(7).fill(item),[{...item,label:' '}],[{...item,ml:0}],[{...item,quantity:-1}],[{...item,unit_minor:2.5}]]) assert.throws(()=>run(custom),BadRequestError);
 });
+
+test('volume export uses historical formats, verified receipt links and owner scope',()=>{
+  const {rt,route}=boot();
+  for(const c of ['variant_history','wholesale_ledger','product_events']) rt.app.defineCollection(c);
+  const rep=authUser(rt.app),other=authUser(rt.app);
+  const add=(c,data)=>{const r=new Record(rt.app.findCollectionByNameOrId(c),data);rt.app.save(r);return r;};
+  const a=add('accounts',{name:'Volume',owner:rep.id});
+  const q=add('product_events',{kind:'quote',account:a.id,currency:'CRC'});
+  for(const [i,event] of [{kind:'commit',variant_id:'v'},{kind:'deliver',receipt:'old',quantity:1},{kind:'reconcile',previous:'old',receipt:'new'}].entries()) add('wholesale_ledger',{sequence:i+1,quote:q.id,payload:JSON.stringify(event)});
+  for(const [effective,pack,milliliters] of [['2025-01-01','custom',500],['2026-01-01','draft',400]]) add('variant_history',{effective,variant:'v',pack,milliliters,product:'p',product_name:'IPA'});
+  for(const [id,year,n] of [['new',2025,2],['later',2026,-1]]) add('touches',{account:a.id,source:'loyverse',type:'order',external_id:'loyverse:'+id,occurred_at:year+'-03-04T12:00:00Z',amount:20*n,pos_lines:JSON.stringify([{variant:'v',quantity:n,currency:'CRC'},{variant:'unknown'}])});
+  const csv=(auth,filters={})=>route('POST','/api/crm/accounts/transfer').handler(requestEvent({auth,body:{action:'sales-export',report:'volume',...filters}})).body.csv;
+  assert.match(csv(rep),/wholesale-linked.*custom.*2,1.000,0/);
+  assert.match(csv(rep),/unclassified.*draft.*-1,-0.400,0/);
+  assert.match(csv(rep),/unmapped.*0,0.000,1/);
+  assert.doesNotMatch(csv(other),/Volume/);
+  assert.doesNotMatch(csv(rep,{product:'p',channel:'wholesale-linked'}),/unmapped|draft/);
+  assert.doesNotMatch(csv(rep,{pack:'draft',from:'2026-01-01'}),/"custom"/);
+});

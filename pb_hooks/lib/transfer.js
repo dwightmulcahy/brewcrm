@@ -47,6 +47,48 @@ function exportRows(db,owner) {
   return {csv: out.join("\r\n")};
 }
 
+function volumeExport(db,allowed,body) {
+  const history=new Map(),totals=new Map();
+  for (const m of db.findRecordsByFilter("variant_history","","-effective",0,0)) {
+    const variant=m.getString("variant");
+    if (!history.has(variant)) history.set(variant,[]);
+    history.get(variant).push(m);
+  }
+  const linked=require(`${__hooks}/lib/order-ledger.js`).linkedReceipts(db,allowed);
+  for (let offset=0; ;offset+=500) {
+    const rows=db.findRecordsByFilter("touches","source = 'loyverse' && type = 'order'","id",500,offset);
+    for (const row of rows) {
+      const a=allowed.get(row.getString("account")),ref=row.getString("external_id");
+      if (!a || !ref.startsWith("loyverse:")) continue;
+      const day=new Date(Date.parse(row.getString("occurred_at"))-21600000).toISOString().slice(0,10);
+      if ((body.from && day<body.from) || (body.through && day>body.through)) continue;
+      const channel=linked.has(a.id+":"+ref)?"wholesale-linked":"unclassified";
+      if (body.channel && body.channel!==channel) continue;
+      let lines;
+      try {lines=JSON.parse(row.getString("pos_lines"));} catch (_) {lines=null;}
+      for (const line of Array.isArray(lines)&&lines.length?lines:[null]) {
+        const mapping=(history.get(line?.variant)||[]).find(m=>m.getString("effective")<=day);
+        const product=mapping?.getString("product")||"",pack=mapping?.getString("pack")||"unmapped";
+        if (["nonbeer","excluded"].includes(pack) || (body.product && body.product!==product) || (body.pack && body.pack!==pack)) continue;
+        const ml=mapping?.getFloat("milliliters")||0;
+        const fields=[day.slice(0,7),a.id,a.getString("name"),a.getString("owner"),channel,product,mapping?.getString("product_name")||"",pack,String(ml)];
+        const key=fields.map(encode).join(",");
+        const total=totals.get(key)||{units:0,ml:0,unknown:0};
+        if (!ml || !Number.isFinite(line?.quantity)) total.unknown++;
+        else {total.units+=line.quantity;total.ml+=ml*line.quantity;}
+        totals.set(key,total);
+      }
+    }
+    if (rows.length<500) break;
+  }
+  const out=["month,account_id,customer,current_owner_id,receipt_channel,product_id,product,package,unit_ml,known_units,known_liters,unknown_lines"];
+  for (const key of [...totals.keys()].sort()) {
+    const t=totals.get(key);
+    out.push([key,t.units,(t.ml/1000).toFixed(3),t.unknown].join(","));
+  }
+  return {csv:out.join("\r\n")};
+}
+
 function salesExport(db,owner,body) {
   const {env}=require(`${__hooks}/lib/shared.js`);
   const {from="",through="",account="",salesperson=""}=body;
@@ -59,6 +101,7 @@ function salesExport(db,owner,body) {
   for (const a of db.findRecordsByFilter("accounts",owner?"owner = {:owner}":"id != ''","id",0,0,{owner})) {
     if ((!account || a.id===account) && (!salesperson || a.getString("owner")===salesperson)) allowed.set(a.id,a);
   }
+  if (body.report==="volume") return volumeExport(db,allowed,body);
   const totals=new Map();
   for (let offset=0; ;offset+=500) {
     const rows=db.findRecordsByFilter("touches","source = 'loyverse' && type = 'order'","id",500,offset);
