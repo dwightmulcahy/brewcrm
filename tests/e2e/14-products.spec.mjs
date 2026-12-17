@@ -27,3 +27,19 @@ test('catalog, account quote snapshots and signed product history',async ({page,
   await page.getByRole('button',{name:'Product history'}).click();
   await expect(dlg).toContainText('quote · 2 × Keg IPA (sixtel) · USD 240.50');
 });
+
+test('observed intervals distinguish overdue from upcoming purchases',async({page,api})=>{
+  const {account}=await api.account('Cadence');
+  const add=days=>api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Sale',amount:20,occurred_at:new Date(Date.now()-days*86400000).toISOString()},'super');
+  for(const days of [61,47,33,19]) await add(days);
+  await signInAdmin(page);
+  await page.goto('/#/account/'+account.id);
+  const open=page.getByRole('button',{name:'Product history'});
+  await open.click();
+  await expect(dialog(page)).toContainText('5 days overdue');
+  await page.keyboard.press('Escape');
+  await add(5);
+  await open.click();
+  await expect(dialog(page)).toContainText('Typical interval 14 days');
+  await expect(dialog(page)).not.toContainText('overdue');
+});

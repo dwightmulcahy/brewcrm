@@ -1459,12 +1459,34 @@ route("products", async () => {
   }
 });
 
+// Group same-day purchases in Costa Rica (UTC-6), regardless of device zone.
+function purchaseCadence(receipts,now=Date.now()) {
+  const day = ms=>Math.floor((ms-21600000)/86400000);
+  const today = day(now);
+  const days = [...new Set(receipts.filter(r=>r.amount>0 && Date.parse(r.occurred_at)<=now)
+    .map(r=>day(Date.parse(r.occurred_at))))].sort((a,b)=>a-b);
+  const gaps = days.slice(1).map((d,i)=>d-days[i]);
+  if (gaps.length<3) return null;
+  const mean = values=>values.reduce((a,b)=>a+b,0)/values.length;
+  const median = values=>{
+    const sorted = values.slice().sort((a,b)=>a-b);
+    return (sorted[Math.floor((sorted.length-1)/2)]+sorted[Math.floor(sorted.length/2)])/2;
+  };
+  const typical = median(gaps);
+  const variability = mean(gaps.map(n=>Math.abs(n-typical)));
+  const elapsed = today-days.at(-1);
+  const due = days.at(-1)+Math.round(typical);
+  const confidence = gaps.length>=6 && variability<=typical/3 && elapsed<=typical*2 ? "Moderate" : "Low";
+  return {typical,average:mean(gaps),variability,elapsed,confidence,overdue:Math.max(0,today-due),
+    expected:new Date(due*86400000).toISOString().slice(0,10),count:days.length};
+}
+
 async function productHistory(account) {
   const filter = pb.filter("account = {:account}",{account});
   const [products, events, receipts] = await Promise.all([
     pb.collection("products").getFullList({sort:"name"}),
     pb.collection("product_events").getFullList({filter,sort:"-created"}),
-    pb.collection("touches").getFullList({filter:filter+" && source = 'loyverse' && pos_lines != ''",sort:"-occurred_at",fields:"pos_lines,occurred_at"}),
+    pb.collection("touches").getFullList({filter:filter+" && source = 'loyverse' && type = 'order'",sort:"-occurred_at",fields:"pos_lines,occurred_at,amount"}),
   ]);
   const eligible = products.filter(p=>p.active);
   const admin = pb.authStore.record.role === "administrator";
@@ -1477,7 +1499,13 @@ async function productHistory(account) {
       return `<p>${esc(fmtDate(r.occurred_at))} · ${esc(line.quantity)} × ${esc(line.name)} · ${esc(line.currency)} ${esc(line.unit ?? "—")} ${esc(product?.pack)}</p>`;
     }) : [];
   });
+  const cadence = purchaseCadence(receipts);
   const dlg = openDialog(`<h2>${tr("Product history")}</h2>
+    <section aria-label="Purchase frequency"><h3>Observed POS purchases</h3>
+    ${cadence ? `<p>Typical interval ${cadence.typical} days · last purchase ${cadence.elapsed} days ago · ${cadence.confidence} confidence</p>
+    <p>Estimated reorder around ${cadence.expected}${cadence.overdue ? " · "+cadence.overdue+" days overdue" : ""}</p>
+    <p class="small muted">${cadence.count} purchase days · average interval ${cadence.average.toFixed(1)} days · mean deviation from median ${cadence.variability.toFixed(1)} days. Check open orders and stock before contacting.</p>` :
+    "At least four distinct purchase days are needed to estimate an interval."}</section>
     ${admin && quotes.length ? `<details id="wholesale"><summary>${tr("Wholesale")}</summary>
       <select aria-label="${tr("Quote")}" id="whQuote">${options(quotes.map(q=>[q.id,q.product_name+" × "+q.quantity+" · "+q.id]))}</select>
       <select id="whState">${options([["potential",tr("Potential")],["committed",tr("Committed")],["fulfilled",tr("Fulfilled")],["cancelled",tr("Cancelled")]])}</select>

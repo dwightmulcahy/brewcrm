@@ -17,3 +17,21 @@ Receipt lines are captured on subsequent Loyverse syncs with refunds
 shown as negative quantities. Old summaries are not parsed into guessed
 prices. Deal values use their selected currency, with legacy values
 falling back to the installation currency. Totals group currencies separately.
+
+### Observed purchase interval
+
+Product history groups positive Loyverse orders by Costa Rican calendar
+day. Four purchase days provide three intervals. The estimate adds the
+rounded median interval to the latest day. Confidence is moderate only
+with at least six intervals, mean absolute deviation from the median at
+most one third of that median, and elapsed time at most twice the median.
+It is otherwise low. This heuristic has no calibrated probability.
+
+Use only as a conversation prompt. Incomplete imports, temporary closures,
+seasonality, shortages and open orders can invalidate the date. A refund
+does not count as another purchase. Wholesale commitments are separate.
+The walk-forward unit fixture scores nine held-out dates per series.
+On a fixed fortnightly schedule all three methods have zero error.
+With periodic missed orders mean absolute errors in days are 3.11 for
+median, 7.78 for last interval and 5.36 for mean. These synthetic results
+do not establish accuracy on real customer histories.
