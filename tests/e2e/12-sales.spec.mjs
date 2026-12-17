@@ -104,6 +104,14 @@ test('overdue contact retains accepted and resolved state across dashboard visit
   await compare.click();
   await expect(page.locator('#salesOverview')).toContainText('Projected shortage 1000 ml');
   await expect(page.locator('#salesOverview')).toContainText('Discuss Amber');
+  await expect(page.locator('#salesOverview')).toContainText('Planned 2099-12-20');
+  await page.route('**/api/crm/v1/wholesale',async route=>{
+    const response=await route.fetch(),json=await response.json();
+    Object.assign(json.data.allocation[0],{available_ml:5000,restored_at:new Date().toISOString()});
+    await route.fulfill({response,json});
+  },{times:1});
+  await compare.click();
+  await expect(page.locator('#salesOverview')).toContainText('Available again');
   await page.route('**/api/crm/v1/wholesale',r=>r.abort());
   await compare.click();
   await expect(page.locator('#salesOverview')).toContainText('Supply unverified');

@@ -1165,8 +1165,11 @@ async function reorderSupply(button,contacts,orders,mappings,account) {
     [...byPool].map(([pool,group])=>{
       const gap=group.ml-pool.available_ml;
       const alternative=data.allocation.find(p=>p.beer_id!==pool.beer_id && p.stock_type===pool.stock_type && p.available_ml>=group.ml && !byPool.has(p));
+      const next=data.schedule.find(b=>b.beer_id===pool.beer_id && b.ready_date>=today && b[pool.stock_type+"_ml"]>0);
       const advice=gap>0?"Projected shortage "+gap+" ml. Check the production plan.":"Confirm preferences before quoting.";
       return `<p>${esc(pool.name)} · ${esc(pool.stock_type)} · estimated ${group.ml} ml · available ${pool.available_ml} ml · ${advice}
+        ${gap<=0 && pool.restored_at?"Available again · confirm interest with the accounts below.":""}
+        ${gap>0 && next?"Planned "+esc(next.ready_date)+" · "+esc(next.status||"unconfirmed")+". Recheck before booking.":""}
         ${alternative?"Discuss "+esc(alternative.name)+" if packaging and preferences fit.":""}
         ${[...group.customers].map(([id,name])=>`<a href="#/account/${esc(id)}">${esc(name)}</a>`).join(", ")}</p>`;
     }).join("");
