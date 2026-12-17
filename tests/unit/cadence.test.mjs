@@ -29,3 +29,33 @@ test('walk forward without future observations and compare median with last inte
     console.log('Synthetic MAE days (median, last, mean)',errors.map(e=>e/(gaps.length-3)));
   }
 });
+
+const aggregate=runInNewContext(src.slice(src.indexOf('const purchaseDay ='),src.indexOf('async function variantLookup'))+src.slice(src.indexOf('function observedPurchases('),src.indexOf('function purchaseReport('))+'\nobservedPurchases');
+test('signed imported totals, same-receipt variants, exclusions and rolling local windows',()=>{
+  const receipt=(days,amount,lines)=>({...sale(-days,amount),id:String(days),pos_lines:JSON.stringify(lines)});
+  const line={variant:'V',quantity:2};
+  const map={find:v=>v==='V'?{milliliters:500,product:'p',pack:'draft'}:v==='X'?{milliliters:0}:null};
+  const {windows,preferences,months}=aggregate([receipt(0,100,[line,line]),receipt(29,-10,[{...line,quantity:-1}]),receipt(30,20,[{variant:'X',quantity:1}]),receipt(60,10,[]),receipt(90,5,[{variant:'missing'}]),receipt(365,1,null),receipt(-1,50,[line])],map,start);
+  assert.deepEqual(Array.from(windows,r=>r.net),[9000,11000,12000,12500,12600]);
+  assert.deepEqual(Array.from(windows,r=>r.unknown),[0,0,1,2,3]);
+  assert.equal(windows[0].refunds,1000);
+  assert.equal(windows[0].liters,1.5);
+  assert.equal(preferences[0].receipts.size,1);
+  assert.equal(months.get('2026-01').items[0].cents,10000);
+});
+
+const pace=runInNewContext(src.slice(src.indexOf('function monthPace('),src.indexOf('function paceReport('))+'\nmonthPace');
+test('calendar pace respects leap years, missing mappings, overachievement and currencies',()=>{
+  const deal={stage:'recurring',currency:'CRC',value:100,est_liters_month:29};
+  const goals=[deal,{...deal,stage:'lost'},{...deal,stage:'dormant'}];
+  const m=pace(goals,{net:11000,liters:14},'CRC','2024-02-14');
+  assert.equal(m.volume.expected,14);
+  assert.equal(m.volume.remaining,15);
+  assert.equal(m.revenue.remaining,0);
+  assert.equal(m.active.length,1);
+  const mixed=pace([...goals,{...deal,currency:'USD'}],{unknown:1},'CRC','2026-02-28');
+  assert.equal(mixed.elapsed,1);
+  assert.equal(mixed.revenue,null);
+  assert.equal(mixed.volume,null);
+  assert.equal(pace([],null,'CRC','2026-01-01').volume,null);
+});

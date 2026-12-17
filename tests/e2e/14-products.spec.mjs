@@ -81,3 +81,34 @@ test('effective mappings preserve signed volume and stop flagging exclusions',as
   await expect(dlg).toContainText('16 oz can · -0.946 L');
   await expect(dlg).toContainText('12 oz can · 1.065 L');
 });
+
+test('mobile account net revenue drills down to signed POS receipts',async({page,api})=>{
+  const {account}=await api.account('Rolling sales');
+  for(const amount of [30,-5]) await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Purchase',amount,external_id:'loyverse:rolling'+amount,occurred_at:new Date(Date.now()-86400000).toISOString()},'super');
+  await signInAdmin(page);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#/account/'+account.id);
+  await page.getByRole('button',{name:'Product history'}).click();
+  const report=page.locator('#purchaseReport');
+  await report.locator('summary').first().click();
+  await expect(report).toContainText(/30 days · \w+ 25.00 net · 0.00 L \(partial\) · 1 order/);
+  await report.locator('details summary').first().click();
+  await expect(report.getByText(/loyverse:rolling-5/)).toBeVisible();
+});
+
+test('monthly pace compares active estimates with net receipts and flags incomplete liters',async({page,api})=>{
+  const {account}=await api.account('Pace',{}, {stage:'recurring',value:200,est_liters_month:50});
+  await signInAdmin(page);
+  await page.goto('/#/account/'+account.id);
+  const open=page.getByRole('button',{name:'Product history'});
+  await open.click();
+  const pace=page.locator('#monthPace');
+  await pace.locator('summary').click();
+  await expect(pace).toContainText('0.00 L of 50.00 L');
+  await page.keyboard.press('Escape');
+  await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Purchase',amount:100,occurred_at:new Date().toISOString()},'super');
+  await open.click();
+  await pace.locator('summary').click();
+  await expect(pace).toContainText('50%');
+  await expect(pace).toContainText('Volume comparison unavailable');
+});

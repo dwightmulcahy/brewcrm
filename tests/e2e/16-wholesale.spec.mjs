@@ -8,7 +8,7 @@ test('wholesale projection refresh and cancellation across the PocketBase bounda
   await page.goto('/#/account/'+account.id);
   await page.getByRole('button',{name:'Product history'}).click();
   const dlg = dialog(page);
-  await dlg.locator('summary').click();
+  await dlg.locator('#wholesale > summary').click();
   await dlg.locator('#whState').selectOption('committed');
   await dlg.locator('#whSave').click();
   const status = dlg.locator('#whStatus');

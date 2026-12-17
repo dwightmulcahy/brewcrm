@@ -1554,13 +1554,105 @@ function purchaseCadence(receipts,now=Date.now()) {
     expected:new Date(due*86400000).toISOString().slice(0,10),count:days.length};
 }
 
+function observedPurchases(receipts,mappings,now=Date.now()) {
+  const today=Date.parse(purchaseDay(new Date(now).toISOString()));
+  const periods=[30,60,90,365,Infinity];
+  const blank=()=>({orders:0,net:0,gross:0,refunds:0,liters:0,unknown:0,items:[]});
+  const windows=periods.map(blank),months=new Map(),preferences=new Map();
+  for (const r of receipts) {
+    const day=purchaseDay(r.occurred_at),age=(today-Date.parse(day))/86400000;
+    if (Date.parse(r.occurred_at)>now) continue;
+    const month=day.slice(0,7);
+    if (!months.has(month)) months.set(month,blank());
+    const cents=Math.round(r.amount*100);
+    let lines;
+    try { lines=JSON.parse(r.pos_lines); } catch (_) { lines=[]; }
+    let liters=0, unknown=!Array.isArray(lines)||!lines.length;
+    for (const line of Array.isArray(lines)?lines:[]) {
+      const mapping=mappings.find(line?.variant,day);
+      if (!mapping || !Number.isFinite(line.quantity)) { unknown=true; continue; }
+      if (!mapping.milliliters) continue;
+      const volume=mapping.milliliters*line.quantity/1000;
+      liters+=volume;
+      const key=JSON.stringify([mapping.product,mapping.pack]);
+      const pref=preferences.get(key)||{name:mapping.product_name,pack:mapping.pack,liters:0,receipts:new Set()};
+      pref.liters+=volume;
+      if (volume>0) pref.receipts.add(r.id);
+      preferences.set(key,pref);
+    }
+    const monthly=months.get(month);
+    monthly.items.push({day,cents,ref:r.external_id||r.id,liters,unknown});
+    for (const row of [monthly,...windows.filter((_,i)=>age<periods[i])]) {
+      row.orders+=Number(cents>0);
+      row.net+=cents;
+      row.gross+=Math.max(0,cents);
+      row.refunds+=Math.max(0,-cents);
+      row.liters+=liters;
+      row.unknown+=Number(unknown);
+    }
+  }
+  return {windows,months,preferences:[...preferences.values()].sort((a,b)=>b.receipts.size-a.receipts.size||b.liters-a.liters)};
+}
+
+function monthPace(deals,actual,currency,day) {
+  const [year,month,date]=day.split("-").map(Number);
+  const elapsed=date/new Date(Date.UTC(year,month,0)).getUTCDate();
+  const active=deals.filter(d=>!["lost","dormant"].includes(d.stage));
+  const volume=active.reduce((sum,d)=>sum+d.est_liters_month,0);
+  const target=active.reduce((sum,d)=>sum+Math.round(d.value*100),0);
+  const mixed=active.some(d=>d.value && d.currency && d.currency!==currency);
+  function metric(goal,value) {
+    if (!(goal>0)) return null;
+    return {goal,value,achieved:value/goal*100,expected:goal*elapsed,remaining:Math.max(0,goal-value)};
+  }
+  return {elapsed,active,mixed,revenue:mixed?null:metric(target,actual?.net||0),
+    volume:actual?.unknown?null:metric(volume,actual?.liters||0)};
+}
+
+function paceReport(deals,months) {
+  const day=purchaseDay(new Date().toISOString());
+  const actual=months.get(day.slice(0,7));
+  const {elapsed,active,mixed,revenue,volume}=monthPace(deals,actual,STATUS.currency,day);
+  const metric=(label,m,format)=>m?`<p><strong>${label}</strong> · ${format(m.value)} of ${format(m.goal)} (${m.achieved.toFixed(0)}%)
+    <br>Expected through today ${format(m.expected)} · remaining ${format(m.remaining)}</p>`:"";
+  return `<details id="monthPace"><summary>Month to date · ${day.slice(0,7)} · ${(elapsed*100).toFixed(0)}% of days</summary>
+    <p class="small">Current estimates for all deals except dormant and lost. Pace assumes even daily demand. Actuals use imported POS sales after refunds.</p>
+    ${metric("Volume",volume,n=>n.toFixed(2)+" L")}
+    ${metric("Revenue",revenue,n=>esc(STATUS.currency)+" "+(n/100).toFixed(2))}
+    ${mixed?"<p>Revenue comparison unavailable across different currencies.</p>":""}
+    ${actual?.unknown?"<p>Volume comparison unavailable until receipt mapping is complete.</p>":""}
+    ${active.map(d=>`<p>${esc(d.title)} · ${esc(fmtMoney(d.value,d.currency||STATUS.currency))} · ${d.est_liters_month} L</p>`).join("")}
+  </details>`;
+}
+
+function purchaseReport(receipts,mappings,deals) {
+  const {windows,months,preferences}=observedPurchases(receipts,mappings);
+  const money=c=>esc(STATUS.currency)+" "+(c/100).toFixed(2);
+  const summary=r=>`${money(r.net)} net · ${r.liters.toFixed(2)} L${r.unknown?" (partial)":""}`;
+  const total=windows.at(-1);
+  const peak=Math.max(1,...Array.from(months.values(),r=>Math.abs(r.net)));
+  return `${paceReport(deals,months)}<details id="purchaseReport"><summary>Purchase totals and monthly receipts</summary>
+    <p class="small">Imported POS history only. Revenue includes refunds. Volume covers mapped beer only. Commitments and quotes are separate.</p>
+    ${windows.map((r,i)=>`<p><strong>${["30 days","60 days","90 days","365 days","All imported"][i]}</strong> · ${summary(r)} · ${r.orders} ${r.orders===1?"order":"orders"}</p>`).join("")}
+    <p>Refunds · ${money(total.refunds)} · Average sale before refunds · ${total.orders?money(Math.round(total.gross/total.orders)):"—"}</p>
+    ${preferences.slice(0,5).map(p=>`<p>${esc(p.name)} · ${esc(formats[p.pack])} · ${p.receipts.size} purchase receipts · ${p.liters.toFixed(2)} L net</p>`).join("")}
+    ${[...months.keys()].sort().reverse().map(key=>{
+      const r=months.get(key);
+      return `<details><summary>${key} · ${summary(r)}</summary>
+        ${r.items.map(x=>`<p>${x.day} · ${esc(x.ref)} · ${money(x.cents)} · ${x.liters.toFixed(2)} L${x.unknown?" (partial)":""}</p>`).join("")}</details>
+        <div class="sale-bar" aria-hidden="true"><div><i style="width:${Math.abs(r.net)/peak*100}%;background:${r.net<0?"#b34737":"#16766a"}"></i></div></div>`;
+    }).join("")}</details>`;
+}
+
 async function productHistory(account) {
+  const snapshot=await salesSnapshot();
   const filter = pb.filter("account = {:account}",{account});
-  const [products, events, receipts, mappings] = await Promise.all([
+  const [products, events, receipts, mappings, deals] = await Promise.all([
     pb.collection("products").getFullList({sort:"name"}),
     pb.collection("product_events").getFullList({filter,sort:"-created"}),
-    pb.collection("touches").getFullList({filter:filter+" && source = 'loyverse' && type = 'order'",sort:"-occurred_at",fields:"pos_lines,occurred_at,amount"}),
+    pb.collection("touches").getFullList({filter:filter+" && source = 'loyverse' && type = 'order'",sort:"-occurred_at",fields:"id,external_id,pos_lines,occurred_at,amount"}),
     variantLookup(),
+    pb.collection("deals").getFullList({filter,fields:"title,stage,currency,value,est_liters_month"}),
   ]);
   const eligible = products.filter(p=>p.active);
   const admin = pb.authStore.record.role === "administrator";
@@ -1575,8 +1667,11 @@ async function productHistory(account) {
       return `<p>${esc(fmtDate(r.occurred_at))} · ${esc(line.quantity)} × ${esc(line.name)} · ${esc(line.currency)} ${esc(line.unit ?? "—")} ${esc(format+liters)}</p>`;
     }) : [];
   });
+  const consistent=snapshot && snapshot===await salesSnapshot();
   const cadence = purchaseCadence(receipts);
   const dlg = openDialog(`<h2>${tr("Product history")}</h2>
+    ${consistent?"":'<p role="alert">Sync incomplete or unverified. Treat purchase estimates as provisional.</p>'}
+    ${purchaseReport(receipts,mappings,deals)}
     <section aria-label="Purchase frequency"><h3>Observed POS purchases</h3>
     ${cadence ? `<p>Typical interval ${cadence.typical} days · last purchase ${cadence.elapsed} days ago · ${cadence.confidence} confidence</p>
     <p>Estimated reorder around ${cadence.expected}${cadence.overdue ? " · "+cadence.overdue+" days overdue" : ""}</p>
