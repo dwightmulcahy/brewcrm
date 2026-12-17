@@ -773,3 +773,17 @@ test('opportunities isolate owners and retain terminal decisions despite stale t
   assert.throws(()=>send('accept',3),/changed/);
   assert.deepEqual(send('list',0,admin).map(e=>e.action),['resolve','snooze','accept']);
 });
+
+test('deal server history ignores forged input and preserves previous days',()=>{
+  const {rt,recordHook}=boot();
+  const col=rt.app.findCollectionByNameOrId('deals');
+  const d=new Record(col,{account:'A',value:10,estimate_history:'[{"day":"2025-01-01","value":5}]'});
+  rt.app.save(d);
+  const update=recordHook('onRecordUpdate','deals')[0];
+  for(const value of [20,25]){
+    const r=rt.app.findRecordById('deals',d.id);
+    r.set('estimate_history','forged');r.set('value',value);
+    update(requestEvent({record:r}));rt.app.save(r);
+    assert.deepEqual(JSON.parse(r.getString('estimate_history')).map(x=>x.value),[5,value]);
+  }
+});

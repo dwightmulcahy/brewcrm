@@ -24,4 +24,17 @@ function calculate(record) {
   record.set("value",minor/100);
 }
 
-module.exports={calculate};
+// Store the last estimate each local day. Never accept a client-supplied history.
+function snapshot(record,original) {
+  const day=new Date(Date.now()-21600000).toISOString().slice(0,10);
+  const history=original
+    ? JSON.parse(original.getString("estimate_history") || "[]") : [];
+  const entry={day,account:record.getString("account"),stage:record.getString("stage"),currency:record.getString("currency"),
+    value:record.getFloat("value"),est_liters_month:record.getFloat("est_liters_month"),
+    packages:record.getString("package_estimate")};
+  const latest=history[history.length-1];
+  if (latest && latest.day===day && latest.account===entry.account) history.pop();
+  history.push(entry);
+  record.set("estimate_history",JSON.stringify(history));
+}
+module.exports={calculate,snapshot};

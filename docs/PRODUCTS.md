@@ -69,3 +69,14 @@ sales. Through-today pace assumes uniform daily demand and includes today.
 It never modifies deals. A mixed-currency target suppresses the revenue
 comparison. Unmapped receipt volumes suppress volume achievement. No
 historical estimate is inferred from today's deal values.
+
+From the estimate history upgrade onward, creating or updating a deal
+records the current terms and account at the end of each edit. The last
+edit of a local day wins. Clients cannot rewrite history. Existing deals
+start recording on their next edit. No prior figures are fabricated.
+
+Completed months with imported sales show percentage variance against the
+last terms recorded before the month began. A comparison requires an
+opening snapshot for each retained deal under the same account. Missing
+volume and mixed currencies are omitted. Deleted deals are not retained,
+so this view is operational and cannot reconstruct deleted portfolios.

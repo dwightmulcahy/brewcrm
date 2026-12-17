@@ -186,3 +186,15 @@ test('opportunity event history is server-only and rollback protects decisions',
   m.down(app);
   assert.ok(!app.cols.has('opportunity_events'));
 });
+
+test('estimate history is additive and refuses lossy rollback',()=>{
+  const app=makeApp();loadMigration('1730700000_init_crm.js').up(app);
+  const m=loadMigration('1731700000_estimate_history.js');
+  m.up(app);
+  assert.ok(app.cols.get('deals').fields.getByName('estimate_history'));
+  app.countRecords=()=>1;
+  assert.throws(()=>m.down(app),/Preserve/);
+  app.countRecords=()=>0;
+  m.down(app);
+  assert.ok(!app.cols.get('deals').fields.getByName('estimate_history'));
+});
