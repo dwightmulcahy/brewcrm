@@ -114,3 +114,18 @@ test('monthly pace compares active estimates with net receipts and flags incompl
   await expect(pace).toContainText('50%');
   await expect(pace).toContainText('Volume comparison unavailable');
 });
+
+test('seasonality compares only observed repeated months and preserves partial coverage',async({page,api})=>{
+  const {account}=await api.account('Seasonal');
+  for(const [date,amount] of [['2021-05',25],['2022-05',45],['2022-04',70]]) {
+    await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Sale',amount,external_id:'loyverse:season'+date,occurred_at:date+'-12T12:00:00Z'},'super');
+  }
+  await signInAdmin(page);
+  await page.goto('/#/account/'+account.id);
+  await page.getByRole('button',{name:'Product history'}).click();
+  await page.locator('#purchaseReport > summary').click();
+  await page.locator('#seasonalSales summary').click();
+  await expect(page.locator('#seasonalSales')).toContainText(/May · 2 years · \w+ 35.00 net · 0.00 L \(partial\)/);
+  await expect(page.locator('#seasonalSales')).not.toContainText('April');
+  await expect(page.locator('#purchaseReport')).toContainText('Average volume per sale before refunds · Unavailable');
+});

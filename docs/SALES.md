@@ -38,3 +38,5 @@ Higher results are healthy, or growing at 80 or above with over 15% net
 growth and no frequency decline. Three missed intervals and 90 days of
 inactivity indicate dormancy. No account status is written. This is a
 heuristic, not a calibrated churn probability.
+
+Account seasonality compares repeated calendar months only, excluding the current month. Missing observations are never imputed as zero. Refunds reduce net totals. Average liters per positive receipt is withheld for incomplete mappings.
