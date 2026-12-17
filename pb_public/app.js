@@ -904,14 +904,58 @@ async function salesSnapshot() {
   } catch (_) { return null; }
 }
 
+function reorderContacts(accounts,orders,events,deals) {
+  const user=pb.authStore.record;
+  const manager=["administrator","manager"].includes(user.role);
+  const byAccount=new Map(),latest=new Map();
+  for (const r of orders) {
+    if (!r.external_id.startsWith("loyverse:") || r.amount<=0 || Date.parse(r.occurred_at)>Date.now()) continue;
+    if (!byAccount.has(r.account)) byAccount.set(r.account,[]);
+    byAccount.get(r.account).push(r);
+  }
+  for (const event of events) {
+    const key=event.account+":"+event.cycle;
+    if (!latest.has(key)) latest.set(key,event);
+  }
+  const inactive=new Set(deals.filter(d=>["lost","dormant"].includes(d.stage)).map(d=>d.account));
+  for (const d of deals) if (!["lost","dormant"].includes(d.stage)) inactive.delete(d.account);
+  const contacts=[];
+  for (const a of accounts) {
+    if ((!manager && a.owner!==user.id) || inactive.has(a.id)) continue;
+    const receipts=byAccount.get(a.id)||[],p=purchaseCadence(receipts);
+    if (!p || p.typical-p.elapsed>7) continue;
+    const cycle="reorder:"+receipts.map(r=>purchaseDay(r.occurred_at)).sort().at(-1);
+    const last=latest.get(a.id+":"+cycle);
+    if (last && (["resolve","dismiss"].includes(last.action) || last.until>Date.now())) continue;
+    contacts.push({a,p,cycle,last});
+  }
+  return contacts.sort((x,y)=>y.p.overdue-x.p.overdue || x.p.expected.localeCompare(y.p.expected));
+}
+
+function contactPanel(contacts,events,account) {
+  const items=contacts.filter(c=>!account || c.a.id===account);
+  const history=events.filter(e=>!account || e.account===account);
+  if (!items.length && !history.length) return "";
+  return `<section class="panel" id="dailyContacts"><h2>Reorder follow-ups</h2>
+    <p class="small">Current recommendations use all imported sales. Check supply and open orders before contacting.</p>
+    ${items.map(({a,p,cycle,last})=>`<article class="item"><div><a href="#/account/${a.id}">${esc(a.name)}</a>
+      <p>${p.overdue?"High priority · "+p.overdue+" days overdue":"Upcoming · "+p.expected} · ${p.confidence} confidence</p>
+      <p>Last purchase ${p.elapsed} days ago · typical interval ${p.typical} days. Confirm the next order.</p>
+      <div class="toolbar">${[["accept","Accept"],["snooze","Snooze 7 days"],["dismiss","Dismiss"],["resolve","Resolve"]].map(([action,label])=>
+        `<button data-follow="${action}" data-account="${a.id}" data-cycle="${cycle}" data-sequence="${last?.sequence||0}" ${action==="accept" && last?.action==="accept"?"disabled":""}>${label}</button>`).join("")}</div></div></article>`).join("")}
+    ${history.length?`<details><summary>Decision history</summary>${history.sort((a,b)=>b.at.localeCompare(a.at)).map(e=>`<p>${esc(e.at)} · <a href="#/account/${esc(e.account)}">${esc(e.account)}</a> · ${esc(e.action)} · ${esc(e.actor)}</p>`).join("")}</details>`:""}</section>`;
+}
+
 route("sales", async () => {
   const before = await salesSnapshot();
-  const [accounts, deals, orders] = await Promise.all([
-    pb.collection("accounts").getFullList({ sort: "name", fields: "id,name,last_order_at,next_followup_at" }),
+  const [accounts, deals, orders, decisions] = await Promise.all([
+    pb.collection("accounts").getFullList({ sort: "name", fields: "id,name,owner,last_order_at,next_followup_at" }),
     pb.collection("deals").getFullList({ fields: "account,stage,value,currency,stage_changed_at,stage_history,next_followup_at" }),
     pb.collection("touches").getFullList({ filter: "type = 'order'", fields: "account,external_id,occurred_at,amount" }),
+    api("/opportunities",{method:"POST",body:{action:"list"}}),
   ]);
   const consistent = before && before===await salesSnapshot();
+  const contacts=consistent?reorderContacts(accounts,orders,decisions,deals):[];
   app.innerHTML = `<h1>${tr("Sales dashboard")}</h1>
     ${consistent ? "" : '<p role="alert">POS totals may be incomplete. Check <a href="#/settings">sync status</a> and reload after a successful sync.</p>'}
     <div class="sales-grid">
@@ -967,11 +1011,18 @@ route("sales", async () => {
     });
     const due = customers.filter(a => isOverdue(a.next_followup_at) || pipeline.some(d => d.account === a.id && d.stage !== "lost" && isOverdue(d.next_followup_at)));
     const dormant = customers.filter(a => a.last_order_at && Date.now() - toDate(a.last_order_at) >= STATUS.dormant_days * 86400000);
-    view.innerHTML = `<section class="panel"><h2>${tr("Monthly POS sales after refunds")}</h2>${bars.join("") || tr("No POS sales in this period.")}</section>
+    view.innerHTML = `${contactPanel(contacts,decisions,id)}<section class="panel"><h2>${tr("Monthly POS sales after refunds")}</h2>${bars.join("") || tr("No POS sales in this period.")}</section>
       <div class="sales-grid"><section class="panel"><h2>${tr("Net purchases")}</h2>${customers.filter(a => buyers.has(a.id)).map(a => `<p>${link(a)} · ${money(buyers.get(a.id))}</p>`).join("") || tr("No purchases")}</section>
       <section class="panel"><h2>${tr("Follow up today or overdue")}</h2>${due.map(link).join("<br>") || tr("Nothing due")}<h2>${tr("Dormant accounts")}</h2>${dormant.map(link).join("<br>") || tr("None")}</section>
       <section class="panel"><h2>${tr("Estimated monthly pipeline")}</h2><p>${tr("Conversion")} ${pipeline.length ? Math.round(100*wins/pipeline.length)+"%" : "—"} · ${tr("Win rate")} ${closed ? Math.round(100*wins/closed)+"%" : "—"}</p>
       <p>${tr("Current stage · value · average age")}</p>${stages.join("")}</section></div>`;
+  };
+  $("#metrics").onclick=async e=>{
+    const button=e.target.closest("[data-follow]");
+    if (!button) return;
+    const {follow,account,cycle,sequence}=button.dataset;
+    await busy(button,()=>api("/opportunities",{method:"POST",body:{action:follow,account,cycle,sequence:Number(sequence)}}));
+    await render();
   };
   for (const el of $$(".sales-grid select, .sales-grid input")) el.onchange = draw;
   draw();

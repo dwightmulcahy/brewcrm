@@ -175,3 +175,14 @@ test('dated variants require authenticated reads and cannot be dropped with data
   migration.down(app);
   assert.ok(!app.cols.has('variant_history'));
 });
+
+test('opportunity event history is server-only and rollback protects decisions',()=>{
+  const app=makeApp(),m=loadMigration('1731600000_opportunity_events.js');
+  m.up(app);
+  assert.ok(rules(app.cols.get('opportunity_events')).every(r=>r===null));
+  app.countRecords=()=>1;
+  assert.throws(()=>m.down(app),/Preserve/);
+  app.countRecords=()=>0;
+  m.down(app);
+  assert.ok(!app.cols.has('opportunity_events'));
+});
