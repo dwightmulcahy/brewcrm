@@ -89,6 +89,36 @@ function volumeExport(db,allowed,body) {
   return {csv:out.join("\r\n")};
 }
 
+function outcomesExport(db,allowed,body) {
+  const cycles=new Map(),now=Date.now();
+  for (const e of db.findRecordsByFilter("opportunity_events","","sequence",0,0)) {
+    const id=e.getString("account"),cycle=e.getString("cycle");
+    if (!allowed.has(id)) continue;
+    const key=id+":"+cycle,at=e.getString("created");
+    const item=cycles.get(key)||{id,cycle,first:at,accepted:"",delays:0};
+    item.action=e.getString("action");
+    item.actor=e.getString("actor");
+    if (item.action==="accept" && !item.accepted) item.accepted=at;
+    if (item.action==="stock-delay") item.delays++;
+    cycles.set(key,item);
+  }
+  const out=["account_id,customer,current_owner,cycle,first_decision,first_acceptance,last_action,last_actor,stock_delays,subsequent_purchase_30d"];
+  for (const item of cycles.values()) {
+    const a=allowed.get(item.id);
+    const day=new Date(Date.parse(item.first)-21600000).toISOString().slice(0,10);
+    if ((body.from && day<body.from) || (body.through && day>body.through)) continue;
+    let outcome="not-accepted";
+    if (item.accepted) {
+      const end=Date.parse(item.accepted)+30*86400000;
+      const sales=db.findRecordsByFilter("touches","account = {:id} && source = 'loyverse' && type = 'order' && amount > 0 && occurred_at > {:at}","occurred_at",1,0,{id:item.id,at:item.accepted});
+      const next=Date.parse(sales[0]?.getString("occurred_at"));
+      outcome=next<=Math.min(now,end)?"observed":now<end?"pending":"not-observed";
+    }
+    out.push([item.id,a.getString("name"),a.getString("owner"),item.cycle,item.first,item.accepted,item.action,item.actor,String(item.delays),outcome].map(encode).join(","));
+  }
+  return {csv:out.join("\r\n")};
+}
+
 function salesExport(db,owner,body) {
   const {env}=require(`${__hooks}/lib/shared.js`);
   const {from="",through="",account="",salesperson=""}=body;
@@ -101,6 +131,7 @@ function salesExport(db,owner,body) {
   for (const a of db.findRecordsByFilter("accounts",owner?"owner = {:owner}":"id != ''","id",0,0,{owner})) {
     if ((!account || a.id===account) && (!salesperson || a.getString("owner")===salesperson)) allowed.set(a.id,a);
   }
+  if (body.report==="outcomes") return outcomesExport(db,allowed,body);
   if (body.report==="volume") return volumeExport(db,allowed,body);
   const totals=new Map(),history=new Map(),gross=new Map();
   for (let offset=0; ;offset+=500) {

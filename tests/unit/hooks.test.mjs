@@ -776,9 +776,11 @@ test('opportunities isolate owners and retain terminal decisions despite stale t
   send('snooze',1,admin);
   assert.ok(send('list')[0].until>Date.now());
   assert.equal(send('list',0,other).length,0);
-  send('resolve',2);
-  assert.throws(()=>send('accept',3),/changed/);
-  assert.deepEqual(send('list',0,admin).map(e=>e.action),['resolve','snooze','accept']);
+  send('stock-delay',2);
+  assert.ok(send('list')[0].until>Date.now());
+  send('stock-lost',3);
+  assert.throws(()=>send('accept',4),/changed/);
+  assert.deepEqual(send('list',0,admin).map(e=>e.action),['stock-lost','stock-delay','snooze','accept']);
 });
 
 test('deal server history ignores forged input and preserves previous days',()=>{
@@ -893,4 +895,18 @@ test('volume export uses historical formats, verified receipt links and owner sc
   assert.doesNotMatch(csv(other),/Volume/);
   assert.doesNotMatch(csv(rep,{product:'p',channel:'wholesale-linked'}),/unmapped|draft/);
   assert.doesNotMatch(csv(rep,{pack:'draft',from:'2026-01-01'}),/"custom"/);
+});
+
+test('outcome export counts accepted cycles once, preserves delays and scopes ownership',()=>{
+  const {rt,route}=boot();
+  rt.app.defineCollection('opportunity_events');
+  const rep=authUser(rt.app),other=authUser(rt.app);
+  const add=(c,data)=>{const r=new Record(rt.app.findCollectionByNameOrId(c),data);rt.app.save(r);return r;};
+  const a=add('accounts',{owner:rep.id,name:'Sales fixture'});
+  for(const [index,action] of ['accept','stock-delay','accept','stock-lost'].entries()) add('opportunity_events',{account:a.id,cycle:'reorder:2023-11-01',created:'2023-11-12 12:00:00.000Z',sequence:index+1,action,actor:rep.id});
+  const csv=(auth,params={})=>route('POST','/api/crm/accounts/transfer').handler(requestEvent({auth,body:{action:'sales-export',report:'outcomes',...params}})).body.csv;
+  assert.doesNotMatch(csv(other),/Sales fixture/);
+  assert.doesNotMatch(csv(rep,{through:'2023-10-31'}),/Sales fixture/);
+  assert.equal(csv(rep).split('\r\n').length,2);
+  assert.match(csv(rep),/stock-lost.*"1","not-observed"/);
 });
