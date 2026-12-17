@@ -888,6 +888,14 @@ function estimates(deals) {
   return [...totals].map(([code, cents]) => code+" "+(cents/100).toFixed(2)).join(" · ");
 }
 
+function downloadCsv(filename,csv) {
+    const link = document.createElement("a");
+    link.download = filename;
+    link.href = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+
 async function salesSnapshot() {
   try {
     const {pos} = await api("/status",{requestKey:null});
@@ -909,7 +917,13 @@ route("sales", async () => {
     <div class="sales-grid">
     <label>${tr("Account filter")}<select id="customer"><option value="">${tr("All accounts")}</option>${accounts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
     <label>${tr("POS from")}<input id="since" type="date"></label><label>${tr("POS through")}<input id="until" type="date"></label>
+    <button class="btn" id="salesCsv">Monthly sales CSV</button>
     </div><div id="metrics" aria-live="polite"></div>`;
+  $("#salesCsv").onclick=()=>busy($("#salesCsv"),async()=>{
+    const body={action:"sales-export",account:$("#customer").value,from:$("#since").value,through:$("#until").value};
+    const {csv}=await api("/accounts/transfer",{method:"POST",body});
+    downloadCsv("monthly-sales.csv",csv);
+  });
   const money = cents => (cents / 100).toLocaleString(locale, {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " " + esc(STATUS.currency);
   const link = a => `<a href="#/account/${a.id}">${esc(a.name)}</a>`;
   const draw = () => {
@@ -926,7 +940,7 @@ route("sales", async () => {
     const months = new Map(), buyers = new Map();
     for (const o of orders) {
       if (!o.external_id.startsWith("loyverse:") || (id && o.account !== id)) continue;
-      const day = toLocalInput(o.occurred_at).slice(0, 10);
+      const day = purchaseDay(o.occurred_at);
       if ((from && day < from) || (end && day > end)) continue;
       const month = day.slice(0, 7), cents = Math.round(o.amount * 100);
       const row = months.get(month) || { count: 0, net: 0 };
@@ -1379,11 +1393,7 @@ route("accounts", async (_, qs) => {
   const transfer = body => api("/accounts/transfer",{method:"POST",body});
   $("#exportCsv").onclick = () => busy($("#exportCsv"),async()=>{
     const result = await transfer({action:"export"});
-    const link = document.createElement("a");
-    link.download = "accounts.csv";
-    link.href = URL.createObjectURL(new Blob([result.csv],{type:"text/csv;charset=utf-8"}));
-    link.click();
-    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    downloadCsv("accounts.csv",result.csv);
   });
   if (manager) $("#importCsv").onclick = () => {
     const columns = ["name","area","address","phone","contact","email","contact_phone"];

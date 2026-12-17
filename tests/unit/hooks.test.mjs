@@ -736,3 +736,19 @@ test('variant history snapshots commercial formats, guards edits and distinguish
     assert.equal(read().getString('product_name'),expected?'IPA':'');
   }
 });
+
+test('sales CSV restricts representatives, neutralizes formulas and groups refunds in local months',()=>{
+  const {rt,route}=boot();
+  const rep=authUser(rt.app),manager=authUser(rt.app,{role:'manager'});
+  const add=(col,data)=>{const r=new Record(rt.app.findCollectionByNameOrId(col),data);rt.app.save(r);return r;};
+  const a=add('accounts',{name:'=BAD',owner:rep.id}),b=add('accounts',{name:'Private',owner:manager.id});
+  for(const [i,id] of [a.id,a.id,b.id].entries()) add('touches',{account:id,source:'loyverse',type:'order',occurred_at:'2026-04-01T05:30:00Z',amount:i===1?-20:10,external_id:'loyverse:'+i});
+  const report=(auth,body={})=>route('POST','/api/crm/accounts/transfer').handler(requestEvent({auth,body:{action:'sales-export',...body}})).body.csv;
+  assert.match(report(rep),/"2026-03".*"'=BAD".*,1,10.00,20.00,-10.00/);
+  assert.doesNotMatch(report(rep,{account:b.id,salesperson:manager.id}),/Private/);
+  assert.match(report(manager),/Private/);
+  assert.doesNotMatch(report(manager,{from:'2026-04-01'}),/Private/);
+  assert.doesNotMatch(report(manager,{salesperson:rep.id}),/Private/);
+  assert.throws(()=>report(rep,{through:'2026-02-30'}),BadRequestError);
+  assert.throws(()=>report(rep,{through:'2026-02-01',from:'2026-03-01'}),BadRequestError);
+});

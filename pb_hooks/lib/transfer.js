@@ -47,8 +47,52 @@ function exportRows(db,owner) {
   return {csv: out.join("\r\n")};
 }
 
+function salesExport(db,owner,body) {
+  const {env}=require(`${__hooks}/lib/shared.js`);
+  const {from="",through="",account="",salesperson=""}=body;
+  for (const day of [from,through]) {
+    if (day && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) ||
+        new Date(day).toISOString().slice(0,10)!==day)) throw new BadRequestError("Invalid calendar date");
+  }
+  if (from && through && through<from) throw new BadRequestError("Check date range");
+  const allowed=new Map();
+  for (const a of db.findRecordsByFilter("accounts",owner?"owner = {:owner}":"id != ''","id",0,0,{owner})) {
+    if ((!account || a.id===account) && (!salesperson || a.getString("owner")===salesperson)) allowed.set(a.id,a);
+  }
+  const totals=new Map();
+  for (let offset=0; ;offset+=500) {
+    const rows=db.findRecordsByFilter("touches","source = 'loyverse' && type = 'order'","id",500,offset);
+    for (const row of rows) {
+      const a=allowed.get(row.getString("account"));
+      if (!a || !row.getString("external_id").startsWith("loyverse:")) continue;
+      const day=new Date(Date.parse(row.getString("occurred_at"))-21600000).toISOString().slice(0,10);
+      if ((from && day<from) || (through && day>through)) continue;
+      const month=day.slice(0,7),key=month+":"+a.id;
+      const current=totals.get(key)||{month,a,count:0,sales:0,refunds:0};
+      const cents=Math.round(row.getFloat("amount")*100);
+      current.count+=Number(cents>0);
+      current.sales+=Math.max(0,cents);
+      current.refunds+=Math.max(0,-cents);
+      totals.set(key,current);
+    }
+    if (rows.length<500) break;
+  }
+  const out=["month,account_id,customer,current_owner_id,currency,orders,sales,refunds,net"];
+  for (const key of [...totals.keys()].sort()) {
+    const {month,a,count,sales,refunds}=totals.get(key);
+    const fields=[month,a.id,a.getString("name"),a.getString("owner"),env("CURRENCY","CRC")].map(encode);
+    out.push([...fields,count,(sales/100).toFixed(2),(refunds/100).toFixed(2),((sales-refunds)/100).toFixed(2)].join(","));
+  }
+  return {csv:out.join("\r\n")};
+}
+
 function transfer(db,auth,body) {
   const manager = ["manager","administrator"].includes(auth.getString("role"));
+  if (body.action==="sales-export") {
+    let result;
+    db.runInTransaction(tx=>{result=salesExport(tx,manager?"":auth.id,body);});
+    return result;
+  }
   if (body.action === "export") return exportRows(db,manager ? "" : auth.id);
   if (!manager) throw new ForbiddenError("Manager required");
   if (body.action === "merge") {
