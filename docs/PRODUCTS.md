@@ -52,3 +52,20 @@ milliliters for draft or custom sizes. Non-beer and excluded classifications
 need no product and contribute no beer liters. Review scans receipt pages
 on demand. Product history shows signed liters for mapped lines. Corrections
 replace that period's mapping, including actor and update time.
+
+Expand Purchase totals and monthly receipts in Product history for signed
+POS revenue over the latest 30, 60, 90 and 365 local calendar days including
+today. All imported covers retained receipts only. Revenue uses the store
+currency, assumes a single POS currency throughout the imported history
+and excludes quotes and unfulfilled commitments. A sale counts once per
+positive receipt. Refunds reduce net revenue and mapped liters. Partial
+volume marks receipts missing a line breakdown, variant mapping or quantity.
+Product rankings count distinct positive receipts per product and format.
+Expand any month for source references. No cost or profit is inferred.
+
+Month to date compares current deal estimates (all stages except dormant
+and lost) with the current Costa Rican calendar month's imported POS net
+sales. Through-today pace assumes uniform daily demand and includes today.
+It never modifies deals. A mixed-currency target suppresses the revenue
+comparison. Unmapped receipt volumes suppress volume achievement. No
+historical estimate is inferred from today's deal values.
