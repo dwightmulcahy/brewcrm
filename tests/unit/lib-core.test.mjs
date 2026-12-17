@@ -115,7 +115,7 @@ describe('kv store and status', () => {
     assert.strictEqual(s.places.search_limit, 10);
     assert.strictEqual(s.places.details_limit, 900);
     assert.match(s.places.month, /^\d{4}-\d{2}$/);
-    assert.deepEqual(s.pos, { name: 'Loyverse', job: null, configured: true, last_sync: 0 });
+    assert.deepEqual(s.pos, { name: 'Loyverse', job: null, pendingGlobal: false, configured: true, last_sync: 0 });
     assert.deepEqual(s.mail, { configured: false, sender: 'crm@x.cr' });
     assert.deepEqual([s.dormant_days, s.currency, s.app_url], [30, 'USD', 'http://localhost:8080']);
     rt.app.settings = () => { throw new Error('x'); };

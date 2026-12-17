@@ -277,7 +277,7 @@ test('final totals, success markers and completed lease share one transaction',(
     }});
   };
   rt.lib().loyverseSync();
-  assert.deepEqual(batches.at(-1),['loyverse:job','account','loyverse:watermark','loyverse:last_sync','loyverse:job']);
+  assert.deepEqual(batches.at(-1),['loyverse:job','account','loyverse:watermark','loyverse:last_sync','loyverse:replay:global','loyverse:job']);
   assert.equal(rt.lib().kvGet('loyverse:job').state,'complete');
 });
 
@@ -302,4 +302,33 @@ test('transient server errors use exponential delays before a signed refund',()=
   rt.lib().loyverseSync();
   assert.deepEqual(rt.sleeps,[1000,2000,4000]);
   assert.equal(rt.app.findRecordById('accounts',a.id).getFloat('order_total'),-12.5);
+});
+
+test('interrupted reconciliation survives an account refresh and resumes with the original lower bound',()=>{
+  const starts=[];
+  let fail=true;
+  const rt=createRuntime({env,routes:[{match:/receipts/,reply:cfg=>{
+    const params=new URL(cfg.url).searchParams;
+    if(params.has('cursor')) return {status:401};
+    starts.push(params.get('updated_at_min'));
+    return {json:{receipts:[],cursor:fail?'page2':''}};
+  }}]});
+  const a=save(rt,'accounts',{pos_customer_id:'A',pos_backfilled:true});
+  const crm=rt.lib();
+  const watermark=iso(DAY);
+  crm.kvSet('loyverse:watermark',watermark);
+  assert.throws(()=>crm.loyverseSync({full:true}),/401/);
+  assert.equal(crm.kvGet('loyverse:replay:global'),starts[0]);
+  assert.equal(crm.status().pos.pendingGlobal,true);
+  assert.equal(crm.kvGet('loyverse:watermark'),watermark);
+  fail=false;
+  crm.loyverseSync({account:a.id});
+  assert.equal(crm.kvGet('loyverse:replay:global'),starts[0]);
+  assert.equal(crm.status().pos.pendingGlobal,true);
+  crm.loyverseSync();
+  assert.equal(starts[2],starts[0]);
+  assert.equal(crm.kvGet('loyverse:job').replaying,true);
+  assert.equal(crm.kvGet('loyverse:replay:global'),'');
+  crm.loyverseSync();
+  assert.ok(starts[3]>starts[0]);
 });

@@ -28,3 +28,12 @@ the cancelled worker cannot commit a new page or publish a success marker.
 Earlier pages remain stored. Treat totals as incomplete until Sync now
 finishes successfully. Repeat the same account refresh or reconciliation
 if that broader scan was cancelled.
+
+Before the first provider call, the worker records the earliest unfinished
+updated-at boundary in server-only storage. A retry starts from page one at
+that boundary or earlier, even after a container restart or a shorter
+lookback configuration. The next scheduled global scan recovers interrupted
+global reconciliations. Retry a single-account operation on that account.
+Separate keys keep account refreshes from consuming global work. Completion
+clears the boundary in the same transaction as totals. This deliberately
+replays committed pages rather than trusting a potentially expired cursor.
