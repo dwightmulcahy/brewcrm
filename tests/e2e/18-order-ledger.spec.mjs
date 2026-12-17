@@ -104,6 +104,8 @@ test('sales links remaining commitments to the wholesale ledger',async({api,page
   const product=await post('products',{name:'Attention IPA',pack:'sixtel',active:true,origin_kind:'brewed',variant_key:'attention-test',crc:50000,usd:110});
   const q=await post('product-events',{account:account.id,product:product.id,kind:'quote',quantity:2,currency:'CRC'});
   await post('v1/orders',{quote:q.id,kind:'commit',key:'attention-commit-001',quantity:2});
+  const scoped=await post('v1/orders',{kind:'attention',account:account.id});
+  expect(scoped.items.map(i=>i.quote)).toEqual([q.id]);
   await signInAdmin(page);
   await page.locator('[data-route=sales]').click();
   const row=page.locator('#wholesaleAttention p').filter({hasText:'Outstanding delivery'});

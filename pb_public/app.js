@@ -1892,15 +1892,33 @@ function purchaseReport(receipts,mappings,deals) {
     ${seasonalSales(months,summary)}</details>`;
 }
 
+function visitBrief(account,receipts,mappings,cadence,balances,consistent) {
+  const sales=receipts.filter(r=>r.amount>0 && Date.parse(r.occurred_at)<=Date.now());
+  const orders=balances?.items?.filter(r=>r.account===account);
+  const blocked=!orders || orders.some(r=>r.remaining>0);
+  const recent=sales.slice(0,6);
+  const favorite=observedPurchases(recent,mappings).preferences.find(p=>p.receipts.size>=2);
+  const estimate=cadence && consistent && !blocked ? expectedOrder(sales,cadence,mappings,7):null;
+  return `<details id="visitBrief"><summary>Prepare for visit</summary>
+    ${orders?wholesalePanel(orders,[{id:account,name:"Review order"}]):"<p>Check open commitments with a manager.</p>"}
+    <p>${blocked?"Confirm outstanding deliveries before offering additional stock.":estimate?
+      "Confirm the next order around "+cadence.expected+" · "+cadence.confidence+" confidence"+(estimate.liters===null?"":" · typical "+estimate.liters.toFixed(1)+" L"):
+      "Ask about current stock and the next delivery date."}</p>
+    ${favorite?`<p>Ask about ${esc(favorite.name)} · ${esc(formats[favorite.pack])} on ${favorite.receipts.size} of the last ${recent.length} sales. Confirm availability before quoting.</p>`:""}
+    ${recent.slice(0,3).map(r=>`<p>${purchaseDay(r.occurred_at)} · ${esc(fmtMoney(r.amount))}</p>`).join("")}
+    <p>Use Log activity to record the outcome and next follow-up.</p></details>`;
+}
+
 async function productHistory(account) {
   const snapshot=await salesSnapshot();
   const filter = pb.filter("account = {:account}",{account});
-  const [products, events, receipts, mappings, deals] = await Promise.all([
+  const [products, events, receipts, mappings, deals, balances] = await Promise.all([
     pb.collection("products").getFullList({sort:"name"}),
     pb.collection("product_events").getFullList({filter,sort:"-created"}),
     pb.collection("touches").getFullList({filter:filter+" && source = 'loyverse' && type = 'order'",sort:"-occurred_at",fields:"id,external_id,pos_lines,occurred_at,amount"}),
     variantLookup(),
     pb.collection("deals").getFullList({filter,fields:"account,title,stage,currency,value,est_liters_month,estimate_history"}),
+    api("/v1/orders",{method:"POST",body:{kind:"attention",account}}).catch(()=>null),
   ]);
   const eligible = products.filter(p=>p.active);
   const admin = pb.authStore.record.role === "administrator";
@@ -1919,6 +1937,7 @@ async function productHistory(account) {
   const cadence = purchaseCadence(receipts);
   const dlg = openDialog(`<h2>${tr("Product history")}</h2>
     ${consistent?"":'<p role="alert">Sync incomplete or unverified. Treat purchase estimates as provisional.</p>'}
+    ${visitBrief(account,receipts,mappings,cadence,balances,consistent)}
     ${healthReport(customerHealth(receipts,cadence,STATUS.health_weights))}
     ${purchaseReport(receipts,mappings,deals)}
     <section aria-label="Purchase frequency"><h3>Observed POS purchases</h3>

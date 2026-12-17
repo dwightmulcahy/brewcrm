@@ -129,3 +129,18 @@ test('seasonality compares only observed repeated months and preserves partial c
   await expect(page.locator('#seasonalSales')).not.toContainText('April');
   await expect(page.locator('#purchaseReport')).toContainText('Average volume per sale before refunds · Unavailable');
 });
+
+test('mobile visit preparation falls back safely when commitments cannot be verified',async({page,api})=>{
+  const {account}=await api.account('Visit preparation');
+  await api.call('POST','/api/collections/touches/records',{account:account.id,type:'order',source:'loyverse',summary:'Sale',amount:99,occurred_at:'2024-03-10T12:00:00Z'},'super');
+  await signInAdmin(page);
+  await page.setViewportSize({width:390,height:844});
+  await page.route('**/api/crm/v1/orders',r=>r.abort());
+  await page.goto('/#/account/'+account.id);
+  await page.getByRole('button',{name:'Product history'}).click();
+  const brief=page.locator('#visitBrief');
+  await brief.locator('summary').click();
+  await expect(brief).toContainText('Confirm outstanding deliveries');
+  await expect(brief).toContainText('2024-03-10');
+  await expect(brief).not.toContainText('Confirm the next order around');
+});
