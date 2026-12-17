@@ -38,3 +38,22 @@ test('stage history ignores forged edits and preserves completed visits', async 
   await page.getByLabel('Account filter').selectOption(account.id);
   await expect(page.locator('#metrics')).toContainText('completed visits: 0.0 days');
 });
+
+test('sales flags incomplete, unavailable or changing sync snapshots',async({page})=>{
+  await signInAdmin(page);
+  let version=1, mode='complete';
+  await page.route('**/api/crm/status',async route=>{
+    if(mode==='offline') return route.abort();
+    const response=await route.fetch(),json=await response.json();
+    json.pos={last_sync:100,job:{id:String(version),state:mode==='failed'?'failed':'complete'}};
+    if(mode==='changing') version++;
+    await route.fulfill({response,json});
+  });
+  for(mode of ['complete','failed','changing','offline']){
+    await page.locator('[data-route=sales]').click();
+    await expect(page.locator('#customer')).toBeVisible();
+    await expect(page.getByText(/POS totals may be incomplete/)).toHaveCount(mode==='complete'?0:1);
+    await page.locator('[data-route=accounts]').click();
+    await expect(page.locator('#customer')).toHaveCount(0);
+  }
+});
