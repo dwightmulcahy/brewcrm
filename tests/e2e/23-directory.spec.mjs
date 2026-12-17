@@ -48,7 +48,10 @@ test('review multiple pages, exclude and restore, import, reassign and refresh',
   await page.locator('#posTarget').selectOption(dest.id);
   await apply('link');
   await page.goto('/#/account/'+dest.id);
+  const beforeRefresh=await page.locator('#posRefresh').elementHandle();
   await page.locator('#posRefresh').click();
+  await beforeRefresh.waitForElementState('hidden');
+  await expect(page.locator('#posRefresh')).toBeEnabled();
   await expect(page.locator('.kv')).toContainText('2 ·');
   const a=(await api.list('accounts','id="'+dest.id+'"')).items[0];
   expect([a.name,a.phone,a.order_total]).toEqual(['Keep name','123',75000]);

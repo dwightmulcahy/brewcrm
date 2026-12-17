@@ -20,7 +20,7 @@ test('mobile sales reconcile signed receipts and separate current pipeline', asy
   expect(file.suggestedFilename()).toBe('monthly-sales.csv');
   const csv=await (await import('node:fs/promises')).readFile(await file.path(),'utf8');
   expect(csv).toContain('Dashboard fixture');
-  expect(csv).toContain(',1,100.00,25.00,75.00');
+  expect(csv).toContain(',1,100.00,25.00,75.00,first-observed,100.00');
   await page.getByLabel('POS from').fill('2025-02-01');
   await expect(metrics).toContainText('No POS sales');
   await page.getByLabel('POS through').fill('2025-01-01');
