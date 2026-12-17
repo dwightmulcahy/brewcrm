@@ -146,22 +146,28 @@ function loyverseSync(options={}) {
     account:options.account || "",full:options.full===true};
   $app.runInTransaction(db=>lease(db,job,true));
   try {
-    const result = scan(job);
-    job.state = "complete";
-    return result;
+    return scan(job);
   } catch (err) {
     job.state = "failed";
-    throw err;
-  } finally {
     job.finished = Date.now();
     $app.runInTransaction(db=>lease(db,job,false));
+    throw err;
   }
+}
+
+function completeSync(tx,job) {
+  job.state = "complete";
+  job.finished = Date.now();
+  lease(tx,job,false);
 }
 
 function scan(job) {
   if ($app.findRecordsByFilter("accounts","pos_pending != ''","",1,0).length) throw new BadRequestError("Resolve duplicate Loyverse claims first");
   const accounts = $app.findRecordsByFilter("accounts", "pos_customer_id != ''", "", 0, 0);
-  if (!accounts.length) return { updated: 0, note: "no accounts linked to Loyverse customers" };
+  if (!accounts.length) {
+    $app.runInTransaction(tx=>completeSync(tx,job));
+    return { updated: 0, note: "no accounts linked to Loyverse customers" };
+  }
 
   const byCust = Object.create(null);
   let needBackfill = job.full || !!job.account;
@@ -255,11 +261,13 @@ function scan(job) {
         updated++;
       }
     }
+    // Publish totals, progress and success under the same lease and SQLite commit.
+    if (!job.account) {
+      kvSet("loyverse:watermark", startedAt, tx);
+      kvSet("loyverse:last_sync", Date.now(), tx);
+    }
+    completeSync(tx,job);
   });
-  if (!job.account) {
-    kvSet("loyverse:watermark", startedAt);
-    kvSet("loyverse:last_sync", Date.now());
-  }
   return { updated, created, updatedTouches, removed, scanned, pages, backfill: needBackfill || !watermark };
 }
 
