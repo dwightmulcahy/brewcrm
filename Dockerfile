@@ -39,21 +39,17 @@ COPY pb_migrations ./pb_migrations
 RUN --mount=type=bind,from=git,target=/git \
     OUT_DIR=/out/app APP_VERSION="${APP_VERSION}" GIT_SHA="${GIT_SHA}" GIT_DIR=/git node scripts/build.mjs web
 
-FROM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS runtime_files
-# Populate a clean target architecture root with signed Alpine packages.
-# Keep the package database for image scanning. Only the build stage needs apk.
-RUN mkdir -p /rootfs/etc/apk /rootfs/data /rootfs/tmp \
- && cp -r /etc/apk/keys /etc/apk/repositories /rootfs/etc/apk/ \
- && apk --root /rootfs --initdb --no-cache --no-scripts add \
-      '!busybox' bash bash-binsh coreutils sed curl ca-certificates-bundle tzdata alpine-release \
- && printf 'node:x:1000:1000:node:/app:/bin/sh\n' > /rootfs/etc/passwd \
- && printf 'node:x:1000:\n' > /rootfs/etc/group \
- && chmod 1777 /rootfs/tmp && chown 1000:1000 /rootfs/data
-
-FROM scratch
-COPY --from=runtime_files /rootfs/ /
+FROM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392
 ENV PORT=8080 TZ=UTC
 WORKDIR /app
+# Runtime is the static PocketBase binary; drop Node and package managers entirely.
+# Pull Alpine security fixes released after the pinned digest (Trivy gate).
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx \
+      /usr/local/bin/corepack /usr/local/include/node /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+ && printf "%s\n" "https://mirrors.edge.kernel.org/alpine/v3.24/main" "https://dl-4.alpinelinux.org/alpine/v3.24/main" >> /etc/apk/repositories \
+ && apk upgrade --no-cache \
+ && apk add --no-cache ca-certificates tzdata 'busybox>=1.37.0-r35' 'busybox-binsh>=1.37.0-r35' 'ssl_client>=1.37.0-r35' \
+ && mkdir -p /data && chown node:node /data
 # Files owned by root, process runs as non-root: app cannot modify itself
 COPY --from=build /out/pocketbase ./pocketbase
 COPY --from=build /out/app/pb_public ./pb_public
@@ -65,5 +61,5 @@ USER node
 VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=15s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:8080/health || exit 1
+  CMD wget -qO- http://127.0.0.1:8080/health || exit 1
 ENTRYPOINT ["/bin/sh", "/app/docker-entrypoint.sh"]
