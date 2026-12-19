@@ -80,7 +80,7 @@ def test_pocketbase_downloads_use_official_host_and_checksums():
 def test_runtime_excludes_busybox_and_keeps_nonroot_shell_entrypoint():
     docker = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     packages, runtime = docker.rsplit("FROM scratch", 1)
-    assert "'!busybox' dash coreutils sed curl ca-certificates-bundle tzdata" in packages
+    assert "'!busybox' dash coreutils sed curl ca-certificates-bundle tzdata alpine-release" in packages
     assert "COPY --from=runtime_files /rootfs/ /" in runtime
     assert "USER node" in runtime
     assert "CMD curl -fsS http://127.0.0.1:8080/health" in runtime
