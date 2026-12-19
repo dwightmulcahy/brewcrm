@@ -49,7 +49,9 @@ RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/node /usr/local/bin/npm /u
  && apk upgrade --no-cache \
  && if [ "$(apk --print-arch)" = aarch64 ] && ! apk add --no-cache 'busybox>=1.37.0-r35'; then \
       base=https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64; \
-      apk add --no-cache "$base/busybox-1.37.0-r35.apk" "$base/busybox-binsh-1.37.0-r35.apk" "$base/ssl_client-1.37.0-r35.apk"; \
+      mkdir /tmp/patches && for pkg in busybox busybox-binsh ssl_client; do \
+        wget -O "/tmp/patches/$pkg.apk" "$base/$pkg-1.37.0-r35.apk" || exit 1; \
+      done && apk add --no-cache /tmp/patches/*.apk && rm -rf /tmp/patches; \
     fi \
  && apk add --no-cache ca-certificates tzdata 'busybox>=1.37.0-r35' 'busybox-binsh>=1.37.0-r35' 'ssl_client>=1.37.0-r35' \
  && mkdir -p /data && chown node:node /data
