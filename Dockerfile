@@ -45,7 +45,7 @@ FROM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965
 RUN mkdir -p /rootfs/etc/apk /rootfs/data /rootfs/tmp \
  && cp -r /etc/apk/keys /etc/apk/repositories /rootfs/etc/apk/ \
  && apk --root /rootfs --initdb --no-cache --no-scripts add \
-      '!busybox' dash coreutils sed curl ca-certificates-bundle tzdata \
+      '!busybox' dash coreutils sed curl ca-certificates-bundle tzdata alpine-release \
  && ln -sf /bin/dash /rootfs/bin/sh \
  && printf 'node:x:1000:1000:node:/app:/bin/sh\n' > /rootfs/etc/passwd \
  && printf 'node:x:1000:\n' > /rootfs/etc/group \
