@@ -46,6 +46,7 @@ WORKDIR /app
 # Pull Alpine security fixes released after the pinned digest (Trivy gate).
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx \
       /usr/local/bin/corepack /usr/local/include/node /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+ && printf "%s\n" "https://dl-2.alpinelinux.org/alpine/v3.24/main" >> /etc/apk/repositories \
  && apk upgrade --no-cache \
  && apk add --no-cache ca-certificates tzdata 'busybox>=1.37.0-r35' 'busybox-binsh>=1.37.0-r35' 'ssl_client>=1.37.0-r35' \
  && mkdir -p /data && chown node:node /data
