@@ -75,3 +75,10 @@ def test_pocketbase_downloads_use_official_host_and_checksums():
     assert "checksums.txt" in fetch
     assert "sha256sum -c" in fetch
     assert "github.com/pocketbase/pocketbase/releases/download" not in fetch
+
+
+def test_runtime_requires_patched_busybox_family():
+    runtime = (ROOT / "Dockerfile").read_text(encoding="utf-8").rsplit("FROM ", 1)[1]
+    for package in ("busybox", "busybox-binsh", "ssl_client"):
+        match = re.search(rf"'{package}>=(\d+)\.(\d+)\.(\d+)-r(\d+)'", runtime)
+        assert match and tuple(map(int, match.groups())) >= (1, 37, 0, 35)
