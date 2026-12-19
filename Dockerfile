@@ -47,7 +47,7 @@ WORKDIR /app
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx \
       /usr/local/bin/corepack /usr/local/include/node /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
  && apk upgrade --no-cache \
- && apk add --no-cache ca-certificates tzdata \
+ && apk add --no-cache ca-certificates tzdata 'busybox>=1.37.0-r35' 'busybox-binsh>=1.37.0-r35' 'ssl_client>=1.37.0-r35' \
  && mkdir -p /data && chown node:node /data
 # Files owned by root, process runs as non-root: app cannot modify itself
 COPY --from=build /out/pocketbase ./pocketbase
