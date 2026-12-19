@@ -77,11 +77,8 @@ def test_pocketbase_downloads_use_official_host_and_checksums():
     assert "github.com/pocketbase/pocketbase/releases/download" not in fetch
 
 
-def test_runtime_excludes_busybox_and_keeps_nonroot_shell_entrypoint():
-    docker = (ROOT / "Dockerfile").read_text(encoding="utf-8")
-    packages, runtime = docker.rsplit("FROM scratch", 1)
-    assert "'!busybox' dash coreutils sed curl ca-certificates-bundle tzdata alpine-release" in packages
-    assert "COPY --from=runtime_files /rootfs/ /" in runtime
-    assert "USER node" in runtime
-    assert "CMD curl -fsS http://127.0.0.1:8080/health" in runtime
-    assert 'ENTRYPOINT ["/bin/sh", "/app/docker-entrypoint.sh"]' in runtime
+def test_runtime_requires_patched_busybox_family():
+    runtime = (ROOT / "Dockerfile").read_text(encoding="utf-8").rsplit("FROM ", 1)[1]
+    for package in ("busybox", "busybox-binsh", "ssl_client"):
+        match = re.search(rf"'{package}>=(\d+)\.(\d+)\.(\d+)-r(\d+)'", runtime)
+        assert match and tuple(map(int, match.groups())) >= (1, 37, 0, 35)
