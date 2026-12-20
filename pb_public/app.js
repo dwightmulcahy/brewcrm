@@ -61,6 +61,8 @@ const messages = {
   "Record keg return": "Registrar devolución de barril",
   "Keg ID": "ID del barril",
   "Return due date": "Fecha límite de devolución",
+  "Requested delivery date": "Fecha de entrega solicitada",
+  "Set delivery date": "Establecer fecha de entrega",
   "Deposit amount": "Importe del depósito",
   "Refund amount": "Importe del reembolso",
   "Outstanding units": "Unidades pendientes",
@@ -2307,16 +2309,18 @@ route("orders", async account => {
     const money=n=>esc(q.currency)+" "+(n/100).toFixed(2);
     view.innerHTML=`<div role="status" class="panel">
       <p>${tr("Committed")}: ${s.committed} · ${tr("Fulfilled")}: ${s.delivered} · ${tr("Cancelled")}: ${s.cancelled} · ${tr("Outstanding units")}: ${s.remaining}</p>
+      <p>${tr("Requested delivery date")}: ${esc(s.delivery_date||"—")}</p>
       <p>${tr("Deposit balance")}: ${money(s.deposit_minor)} · ${tr("Refunds")}: ${money(s.refunded_minor)}</p>
       <p>Paid / Pagado: ${money(s.paid_minor)} · Due / Por cobrar: ${money(s.due_minor)} · Held / En garantía: ${money(s.held_minor)}</p>
       <p>${tr("Overdue kegs")}: ${esc(s.overdue.join(", ") || "—")}</p>
       <ul>${s.assets.map(x=>`<li>${esc(x.id)} · ${esc(x.due)} · ${money(x.deposit_minor)} · ${x.returned?tr("Returned"):tr("In custody")}</li>`).join("")}</ul></div>
       <p>${tr("Confirm receipt in Loyverse before recording a delivery or refund.")}</p>
       <form id="orderEvent" class="form">
-        <label>${tr("Order action")}<select name="kind" aria-label="${tr("Order action")}">${options(s.committed ? [...s.conflicts.map(id=>["replace:"+id,"Reconcile / Conciliar "+id]),["deliver",tr("Record delivery")],["cancel",tr("Cancel remaining units")],["refund",tr("Record refund")],["return",tr("Record keg return")],["payment","Payment / Pago"],["collect","Collect deposit / Cobrar depósito"],["release","Refund deposit / Devolver depósito"]] : [["commit",tr("Commit order")]])}</select></label>
+        <label>${tr("Order action")}<select name="kind" aria-label="${tr("Order action")}">${options(s.committed ? [...s.conflicts.map(id=>["replace:"+id,"Reconcile / Conciliar "+id]),...(s.remaining>0?[["delivery_date",tr("Set delivery date")]]:[]),["deliver",tr("Record delivery")],["cancel",tr("Cancel remaining units")],["refund",tr("Record refund")],["return",tr("Record keg return")],["payment","Payment / Pago"],["collect","Collect deposit / Cobrar depósito"],["release","Refund deposit / Devolver depósito"]] : [["commit",tr("Commit order")]])}</select></label>
         <label>${tr("Quantity")}<input name="quantity" type="number" min="1" step="1" value="${s.committed?1:q.quantity}"></label>
         <label>${tr("Receipt")}<input name="receipt" maxlength="100"></label>
         <label>${tr("Keg ID")}<input name="asset" maxlength="80"></label>
+        <label>${tr("Requested delivery date")}<input name="delivery_date" type="date" value="${esc(s.delivery_date||"")}"></label>
         <label>${tr("Return due date")}<input name="due" type="date"></label>
         <label>${tr("Deposit amount")} (${esc(q.currency)})<input name="deposit" type="number" min="0" step=".01"></label>
         <label>Settlement reference / Referencia de pago<input name="reference" maxlength="80"></label>
@@ -2324,7 +2328,7 @@ route("orders", async account => {
         <label>${tr("Refund amount")} (${esc(q.currency)})<input name="refund" type="number" min="0" step=".01"></label>
         <button type="submit" class="btn btn-primary">${tr("Save")}</button>
       </form><button id="orderRetry" class="btn" hidden>${tr("Retry pending order event")}</button><p id="orderPending" role="status"></p>
-      <h2>${tr("Order history")}</h2><ol>${s.history.map(e=>`<li>${esc(tr(e.kind))} · ${esc(e.quantity)} · ${esc(e.previous||"")} ${esc(e.receipt)} ${esc(e.asset)} · ${money(e.amount_minor)} · ${esc(e.actor)}</li>`).join("")}</ol>`;
+      <h2>${tr("Order history")}</h2><ol>${s.history.map(e=>`<li>${esc(tr(e.kind))} · ${esc(e.quantity)} · ${esc(e.previous||"")} ${esc(e.receipt)} ${esc(e.asset)} ${esc(e.delivery_date||"")} · ${money(e.amount_minor)} · ${esc(e.actor)}</li>`).join("")}</ol>`;
     const transmit=async()=>{
       const form=$("#orderEvent");
       for(const el of form.elements) el.disabled=true;
@@ -2340,6 +2344,7 @@ route("orders", async account => {
         Object.assign(body,{kind:"reconcile",previous:data.kind.slice(8),receipt:data.receipt});
       }
       if(["commit","deliver","cancel"].includes(data.kind)) body.quantity=data.quantity;
+      if(["commit","delivery_date"].includes(data.kind)) body.delivery_date=data.delivery_date;
       if(["deliver","refund"].includes(data.kind)) body.receipt=data.receipt;
       if(data.kind==="deliver" && q.pack==="sixtel") Object.assign(body,{asset:data.asset,due:data.due,deposit_minor:Math.round((data.deposit||0)*100)});
       if(data.kind==="return") body.asset=data.asset;

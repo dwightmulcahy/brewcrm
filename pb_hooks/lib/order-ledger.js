@@ -2,6 +2,11 @@ const { env } = require(`${__hooks}/lib/shared.js`);
 
 function reject(message) { throw new BadRequestError(message); }
 function safeInt(n, min = 0) { return Number.isSafeInteger(n) && n >= min; }
+function validDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
+  const time=Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0,10) === value;
+}
 function entries(app,quote) {
   return app.findRecordsByFilter("wholesale_ledger", quote?"quote = {:quote}":"", "sequence", 0, 0,{quote:quote||""}).map(row => ({
     key:row.getString("event_key"), quote:row.getString("quote"), actor:row.getString("actor"),
@@ -10,12 +15,15 @@ function entries(app,quote) {
 }
 
 function snapshot(events, quote, now) {
-  const state = { paid_minor:0, held_minor:0, committed:0, delivered:0, cancelled:0, refunded_minor:0, deposit_minor:0, currency:"", unit_minor:0, assets:[], overdue:[] };
+  const state = { paid_minor:0, held_minor:0, committed:0, delivered:0, cancelled:0, refunded_minor:0, deposit_minor:0, currency:"", unit_minor:0, assets:[], overdue:[], delivery_date:null };
   for (const event of events.filter(e => e.quote === quote)) {
     if (event.kind === "commit") {
       state.committed = event.quantity;
       state.currency = event.currency;
       state.unit_minor = event.unit_minor;
+      state.delivery_date = event.delivery_date || null;
+    } else if (event.kind === "delivery_date") {
+      state.delivery_date = event.delivery_date;
     } else if (event.kind === "deliver") {
       state.delivered += event.quantity;
       if (event.asset) state.assets.push({ delivery:event.key, id:event.asset, due:event.due, deposit_minor:event.deposit_minor, held_minor:0, returned:false });
@@ -91,7 +99,7 @@ function linkedReceipts(app,allowed) {
   return result;
 }
 
-function projectionOrders(app) {
+function projectionOrders(app, dated=false) {
   const all = entries(app);
   const orders = {};
   for (const e of all.filter(e=>e.kind==="commit")) {
@@ -101,6 +109,7 @@ function projectionOrders(app) {
     // A later POS cancellation or correction must not silently produce an inaccurate projection.
     if (mismatches(app,all,q,variant).length) reject("Wholesale receipt reconciliation required");
     orders[e.quote] = {event_id:e.quote,variant_id:variant,quantity:state.remaining,package:q.getString("pack"),state:"committed",receipt:""};
+    if (dated) orders[e.quote].delivery_date=state.delivery_date;
   }
   return orders;
 }
@@ -153,6 +162,11 @@ function ledger(app, auth, body) {
   if (!/^[a-zA-Z0-9_-]{16,80}$/.test(String(body.key || ""))) reject("Invalid event key");
   const event = {kind:body.kind, quantity:body.quantity ?? 0, asset:String(body.asset || "").trim(), due:String(body.due || ""), deposit_minor:body.deposit_minor ?? 0, amount_minor:body.amount_minor ?? 0, receipt:String(body.receipt || "").trim()};
   if (event.kind==="reconcile") event.previous=String(body.previous||"").trim();
+  // Preserve historical fingerprints for clients that never supplied a date.
+  if ((event.kind==="commit" || event.kind==="delivery_date") && body.delivery_date) {
+    event.delivery_date=String(body.delivery_date);
+    if (!validDate(event.delivery_date)) reject("Valid delivery date required");
+  }
   const previous = all.find(e => e.key === body.key);
   // Replay must match exactly, including quote and actor; changed payload is a conflict.
   const fingerprint = JSON.stringify(event);
@@ -160,7 +174,7 @@ function ledger(app, auth, body) {
     if (previous.quote !== body.quote || previous.actor !== auth.id || previous.fingerprint !== fingerprint) reject("Event key conflict");
     return {status:"duplicate", ...prior};
   }
-  if (!["commit","deliver","cancel","refund","return","payment","collect","release","reconcile"].includes(event.kind)) reject("Invalid order event");
+  if (!["commit","deliver","cancel","refund","return","payment","collect","release","reconcile","delivery_date"].includes(event.kind)) reject("Invalid order event");
   const q = app.findRecordById("product_events", body.quote);
   if (q.getString("kind") !== "quote") reject("Quote required");
   if (!safeInt(event.quantity) || !safeInt(event.amount_minor) || !safeInt(event.deposit_minor)) reject("Invalid quantities or amounts");
@@ -176,6 +190,7 @@ function ledger(app, auth, body) {
     event.unit_minor = q.getFloat("unit_minor");
   } else {
     if (!prior.committed) reject("Commit the order first");
+    if (event.kind==="delivery_date" && (!event.delivery_date || prior.remaining<=0)) reject("An outstanding commitment and confirmed delivery date are required");
     if (event.kind === "deliver" || event.kind === "cancel") {
       if (!safeInt(event.quantity,1) || event.quantity > prior.remaining) reject("Quantity exceeds remaining order");
     }

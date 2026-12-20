@@ -27,7 +27,13 @@ test('manager wholesale UI records commitment, verified delivery, refund, return
   await expect(page.getByRole('heading',{name:'Wholesale orders'})).toBeVisible();
   await page.getByLabel('Order quote').selectOption(q.id);
   const action=page.getByLabel('Order action'),save=page.locator('#orderEvent button[type=submit]');
+  await page.getByLabel('Requested delivery date').fill('2027-01-10');
   await save.click();await expect(page.locator('#orderView')).toContainText('Outstanding units: 2');
+  await expect(page.locator('#orderView')).toContainText('Requested delivery date: 2027-01-10');
+  await action.selectOption('delivery_date');
+  await page.getByLabel('Requested delivery date').fill('2027-01-12');
+  await save.click();
+  await expect(page.locator('#orderView')).toContainText('Requested delivery date: 2027-01-12');
   await action.selectOption('deliver');
   await page.locator('[name=receipt]').fill('order-ui-sale');
   await page.locator('[name=asset]').fill('UI-KEG-1');
