@@ -198,7 +198,10 @@ jobs:
           IMAGE: brewcrm:compose-check
         run: |
           docker compose -f compose.yaml build
-          got=$(docker run --rm --entrypoint cat "$IMAGE" /app/pb_public/version.json)
+          cid=$(docker create "$IMAGE")
+          trap 'docker rm -v "$cid" >/dev/null' EXIT
+          docker cp "$cid:/app/pb_public/version.json" "$RUNNER_TEMP/version.json"
+          got=$(cat "$RUNNER_TEMP/version.json")
           echo "$got"
           test "$got" = "{\"version\":\"dev\",\"commit\":\"$(git rev-parse --short=7 HEAD)\"}"
       - name: Start hardened container

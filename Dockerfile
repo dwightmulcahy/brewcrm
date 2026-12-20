@@ -39,26 +39,29 @@ COPY pb_migrations ./pb_migrations
 RUN --mount=type=bind,from=git,target=/git \
     OUT_DIR=/out/app APP_VERSION="${APP_VERSION}" GIT_SHA="${GIT_SHA}" GIT_DIR=/git node scripts/build.mjs web
 
-FROM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392
+RUN set -eu; cd scripts/launcher; export GO111MODULE=off CGO_ENABLED=0; \
+    go test -coverprofile=/tmp/launcher.cover; \
+    go tool cover -func=/tmp/launcher.cover | awk '/^total:/ {ok=($3+0>=95)} END {exit !ok}'; \
+    GOOS=linux GOARCH="$TARGETARCH" go build -trimpath -ldflags="-s -w" -o /out/launcher .; \
+    mkdir /out/data
+
+FROM scratch
 ENV PORT=8080 TZ=UTC
 WORKDIR /app
-# Runtime is the static PocketBase binary; drop Node and package managers entirely.
-# Pull Alpine security fixes released after the pinned digest (Trivy gate).
-RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx \
-      /usr/local/bin/corepack /usr/local/include/node /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
- && apk upgrade --no-cache \
- && apk add --no-cache ca-certificates tzdata \
- && mkdir -p /data && chown node:node /data
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /usr/local/go/lib/time/zoneinfo.zip /zoneinfo.zip
+ENV ZONEINFO=/zoneinfo.zip
+COPY --from=build --chown=1000:1000 /out/data /data
+COPY --from=build /out/launcher ./launcher
 # Files owned by root, process runs as non-root: app cannot modify itself
 COPY --from=build /out/pocketbase ./pocketbase
 COPY --from=build /out/app/pb_public ./pb_public
 COPY --from=build /out/app/pb_hooks ./pb_hooks
 COPY --from=build /out/app/pb_migrations ./pb_migrations
 COPY --from=build /out/app/build.json ./build.json
-COPY docker-entrypoint.sh ./docker-entrypoint.sh
-USER node
+USER 1000:1000
 VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=15s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:8080/health || exit 1
-ENTRYPOINT ["/bin/sh", "/app/docker-entrypoint.sh"]
+  CMD ["/app/launcher", "health"]
+ENTRYPOINT ["/app/launcher"]
