@@ -191,6 +191,8 @@ jobs:
           tags: ${{ env.IMAGE }}
           build-args: |
             GIT_SHA=${{ github.event.pull_request.head.sha || github.sha }}
+          # Security updates must not use a stale cached runtime layer.
+          no-cache-filters: runtime
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Local compose build reads the commit from .git
@@ -300,5 +302,7 @@ jobs:
           platforms: linux/arm64
           push: false
           outputs: type=cacheonly
+          # Security updates must not use a stale cached runtime layer.
+          no-cache-filters: runtime
           cache-from: type=gha,scope=arm64
           cache-to: type=gha,scope=arm64,mode=max

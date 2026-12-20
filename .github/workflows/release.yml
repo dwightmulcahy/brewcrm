@@ -125,6 +125,8 @@ jobs:
             GIT_SHA=${{ github.sha }}
           provenance: mode=max
           sbom: true
+          # Security updates must not use a stale cached runtime layer.
+          no-cache-filters: runtime
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

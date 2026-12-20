@@ -75,3 +75,12 @@ def test_pocketbase_downloads_use_official_host_and_checksums():
     assert "checksums.txt" in fetch
     assert "sha256sum -c" in fetch
     assert "github.com/pocketbase/pocketbase/releases/download" not in fetch
+
+
+def test_image_builds_refresh_runtime_security_packages():
+    docker = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert re.search(r"^FROM .* AS runtime$", docker, re.MULTILINE)
+    assert "apk upgrade --no-cache" in docker
+    for name, count in (("ci.yml", 2), ("release.yml", 1), ("reusable-docker-publish.yml", 1)):
+        workflow = (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+        assert workflow.count("no-cache-filters: runtime") == count
