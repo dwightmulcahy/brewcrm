@@ -1,7 +1,6 @@
 *
 !package.json
 !Dockerfile
-!docker-entrypoint.sh
 !scripts/
 !pb_public/
 !pb_hooks/

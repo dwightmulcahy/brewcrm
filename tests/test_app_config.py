@@ -23,7 +23,9 @@ def test_every_runtime_env_var_is_documented():
 
 def test_entrypoint_env_vars_are_documented():
     documented = set(re.findall(r"^([A-Z0-9_]+)=", (ROOT / ".env.example").read_text(), re.M))
-    used = set(re.findall(r"\$\{([A-Z0-9_]+):-", (ROOT / "docker-entrypoint.sh").read_text()))
+    launcher = (ROOT / "scripts/launcher/main.go").read_text()
+    used = set(re.findall(r'(?:env|os\.Getenv)\("([A-Z0-9_]+)"', launcher))
+    assert {"PB_ADMIN_PASSWORD", "PB_ENCRYPTION_KEY", "PB_HOOKS_POOL"} <= used
     assert used - {"DATA_DIR", "PORT"} <= documented
 
 

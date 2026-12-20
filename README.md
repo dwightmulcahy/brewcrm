@@ -230,3 +230,7 @@ Use Language / Idioma on the sign-in page or above the current view.
 Switching reloads the page, so save edits first. The browser remembers
 the selection. Untranslated keys fall back to English. Account names,
 notes and other user content retain their original text.
+
+### Shell-free runtime
+
+The production image uses a scratch final stage and runs as UID and GID 1000. Mount a writable /data with that ownership and retain the read-only application filesystem. The Go launcher checks configuration and data permissions, migrates the database, refreshes configured credentials and replaces itself with PocketBase. It also implements the container health check. Use docker logs for diagnostics and docker cp for files. There is no interactive shell. Back up /data before upgrading and restore a compatible snapshot when rolling back migrations.
