@@ -97,6 +97,21 @@ test('wholesale order ledger enforces state, custody, money, idempotency and aut
   // Projection contains only the outstanding commitment; quote IDs remain stable.
   const proj=rt.ctx.require(rt.ctx.__hooks+'/lib/order-ledger.js').projectionOrders(rt.app);
   assert.equal(proj[quote].quantity,0);assert.equal(proj[other].quantity,2);assert.equal(proj[can].quantity,0);
+  const dated=addQuote('can','USD',2);
+  assert.throws(()=>send('commit',{quote:dated,quantity:2,delivery_date:'2026-02-30'}),/Valid delivery date/);
+  assert.throws(()=>send('commit',{quote:dated,quantity:2,delivery_date:'tomorrow'}),/Valid delivery date/);
+  assert.throws(()=>send('delivery_date',{quote:dated,delivery_date:'2027-01-01'}),/Commit the order first/);
+  const datedCommit={quote:dated,quantity:2,delivery_date:'2027-01-01',key:'dated-commit-test-01'};
+  assert.equal(send('commit',datedCommit).delivery_date,'2027-01-01');
+  assert.equal(send('commit',datedCommit).status,'duplicate');
+  assert.throws(()=>send('commit',{...datedCommit,delivery_date:'2027-01-02'}),/Event key conflict/);
+  assert.throws(()=>send('delivery_date',{quote:dated}),/confirmed delivery date/);
+  assert.equal(send('delivery_date',{quote:dated,delivery_date:'2027-01-02'}).delivery_date,'2027-01-02');
+  const dateProjection=rt.ctx.require(rt.ctx.__hooks+'/lib/order-ledger.js').projectionOrders(rt.app,true);
+  assert.equal(dateProjection[dated].delivery_date,'2027-01-02');
+  assert.equal(dateProjection[other].delivery_date,null);
+  assert.equal('delivery_date' in rt.ctx.require(rt.ctx.__hooks+'/lib/order-ledger.js').projectionOrders(rt.app)[dated],false);
+  assert.throws(()=>send('delivery_date',{quote,delivery_date:'2027-01-02'}),/outstanding commitment/);
   const deleted=rt.app.findFirstRecordByData('touches','external_id','loyverse:sale-1');rt.app.delete(deleted);
   assert.throws(()=>rt.ctx.require(rt.ctx.__hooks+'/lib/order-ledger.js').projectionOrders(rt.app),/reconciliation required/);
   assert.deepEqual(Array.from(send('status').conflicts),['sale-1']);
