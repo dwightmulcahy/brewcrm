@@ -314,7 +314,14 @@ jobs:
             app:arm64-ci
           trap 'docker rm -fv arm-smoke' EXIT
           check_health() {
-            curl --retry 30 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:8080/health
+            for attempt in {1..30}; do
+              if curl --max-time 2 -fsS http://127.0.0.1:8080/health; then
+                break
+              fi
+              test "$(docker inspect -f '{{.State.Running}}' arm-smoke)" = true || return 1
+              if [ "$attempt" = 30 ]; then return 1; fi
+              sleep 1
+            done
             docker exec arm-smoke /app/launcher health
           }
           check_health
