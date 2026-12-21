@@ -1,3 +1,4 @@
+const { credential } = require(`${__hooks}/lib/secret-files.js`);
 const { env, appUrl } = require(`${__hooks}/lib/shared.js`);
 
 // ---------------------------------------------------------------- passwords
@@ -66,10 +67,10 @@ function applyEnvSettings(app) {
     set(s.smtp, "enabled", true);
     set(s.smtp, "host", host);
     set(s.smtp, "port", port);
-    set(s.smtp, "username", env("SMTP_USERNAME", ""));
-    set(s.smtp, "password", env("SMTP_PASSWORD", ""));
+    set(s.smtp, "username", credential("SMTP_USERNAME", ""));
+    set(s.smtp, "password", credential("SMTP_PASSWORD", ""));
     set(s.smtp, "tls", env("SMTP_TLS", port === 465 ? "true" : "false") === "true"); // implicit TLS; 587 uses STARTTLS
-    set(s.meta, "senderAddress", env("SMTP_SENDER_ADDRESS", env("SMTP_USERNAME", "")));
+    set(s.meta, "senderAddress", env("SMTP_SENDER_ADDRESS", credential("SMTP_USERNAME", "")));
     set(s.meta, "senderName", env("SMTP_SENDER_NAME", "BrewCRM"));
   }
   // Leave existing dashboard-managed backups alone unless explicitly configured.

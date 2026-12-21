@@ -1,3 +1,4 @@
+const { credential } = require(`${__hooks}/lib/secret-files.js`);
 const { env, kvGet, kvSet } = require(`${__hooks}/lib/shared.js`);
 
 // Store only the latest verified observation per physical pool. Ignore
@@ -55,7 +56,7 @@ function projection(events,base,secret,version=1) {
 function wholesale(body) {
   if (env("BREWFORECAST_WHOLESALE","0") !== "1") return {status:"disabled"};
   const base = env("BREWFORECAST_URL","").replace(/\/+$/,"");
-  const secret = env("BREWFORECAST_WHOLESALE_TOKEN","");
+  const secret = credential("BREWFORECAST_WHOLESALE_TOKEN","");
   if (!/^(https:\/\/[a-zA-Z0-9.-]+|http:\/\/127\.0\.0\.1)(:\d+)?$/.test(base) || secret.length < 32) return {status:"unconfigured"};
   const version=body.version ?? 1;
   if (![1,2].includes(version) || (version===2 && (body.id || body.probes))) throw new BadRequestError("Invalid projection version or dated request");

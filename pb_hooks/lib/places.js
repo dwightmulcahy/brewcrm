@@ -1,3 +1,4 @@
+const { credential } = require(`${__hooks}/lib/secret-files.js`);
 const { env, placesBase, nowIso, consume, limits, http } = require(`${__hooks}/lib/shared.js`);
 
 // ------------------------------------------------------------ Places API
@@ -11,7 +12,7 @@ function areaFromAddress(addr) {
 }
 
 function placesSearch(query, pageToken, userId, bias) {
-  const key = env("GOOGLE_PLACES_API_KEY", "");
+  const key = credential("GOOGLE_PLACES_API_KEY", "");
   if (!key) throw new BadRequestError("GOOGLE_PLACES_API_KEY is not set.");
   if (bias != null && (!Number.isFinite(bias.lat) || !Number.isFinite(bias.lng) || Math.abs(bias.lat) > 90 || Math.abs(bias.lng) > 180)) throw new BadRequestError("Invalid location bias");
   consume("places_search", limits().places_search);
@@ -66,7 +67,7 @@ function placesSearch(query, pageToken, userId, bias) {
 }
 
 function placeDetails(placeId) {
-  const key = env("GOOGLE_PLACES_API_KEY", "");
+  const key = credential("GOOGLE_PLACES_API_KEY", "");
   if (!key) throw new BadRequestError("GOOGLE_PLACES_API_KEY is not set.");
   consume("places_details", limits().places_details);
   return http({

@@ -34,9 +34,17 @@ func check(url string) error {
 }
 
 func start(run func(...string) error, serve func(string, []string, []string) error) error {
+	files, err := secretFiles()
+	if err != nil {
+		return err
+	}
 	dir := env("DATA_DIR", "/data")
 	args := []string{"--dir=" + dir}
-	if key := os.Getenv("PB_ENCRYPTION_KEY"); key != "" {
+	key := os.Getenv("PB_ENCRYPTION_KEY")
+	if fileKey, ok := files["PB_ENCRYPTION_KEY"]; ok {
+		key = fileKey
+	}
+	if key != "" {
 		if len(key) != 32 || strings.IndexFunc(key, func(r rune) bool { return r > 127 }) >= 0 {
 			return errors.New("PB_ENCRYPTION_KEY requires 32 ASCII characters")
 		}
@@ -47,8 +55,20 @@ func start(run func(...string) error, serve func(string, []string, []string) err
 	if password != "" && len([]rune(password)) < 12 {
 		return errors.New("PB_ADMIN_PASSWORD requires at least 12 characters")
 	}
-	os.Setenv("PB_ADMIN_EMAIL", email)
-	os.Setenv("PB_ADMIN_PASSWORD", password)
+	_, emailFile := files["PB_ADMIN_EMAIL"]
+	_, passwordFile := files["PB_ADMIN_PASSWORD"]
+	if !emailFile {
+		os.Setenv("PB_ADMIN_EMAIL", email)
+	}
+	if !passwordFile {
+		os.Setenv("PB_ADMIN_PASSWORD", password)
+	}
+	// Only the upstream PocketBase encryption key is transported in the child
+	// environment. All other file-based credentials stay in their mounts.
+	if _, ok := files["PB_ENCRYPTION_KEY"]; ok {
+		os.Setenv("PB_ENCRYPTION_KEY", key)
+		defer os.Unsetenv("PB_ENCRYPTION_KEY")
+	}
 	f, err := os.CreateTemp(dir, ".write-test-")
 	if err != nil {
 		return fmt.Errorf("data directory not writable by uid %d: %w", os.Getuid(), err)
@@ -61,7 +81,7 @@ func start(run func(...string) error, serve func(string, []string, []string) err
 	if run(append([]string{"migrate", "up"}, common...)...) != nil {
 		return errors.New("migration failed")
 	}
-	if email != "" && password != "" && run(append([]string{"superuser", "upsert", email, password}, args...)...) != nil {
+	if !emailFile && !passwordFile && email != "" && password != "" && run(append([]string{"superuser", "upsert", email, password}, args...)...) != nil {
 		return errors.New("admin setup failed")
 	}
 	return serve(binary, append([]string{binary, "serve", "--http=0.0.0.0:" + env("PORT", "8080"), "--hooksWatch=false", "--hooksPool=" + env("PB_HOOKS_POOL", "4")}, common...), os.Environ())

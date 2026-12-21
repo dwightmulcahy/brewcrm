@@ -1,3 +1,4 @@
+const { credential } = require(`${__hooks}/lib/secret-files.js`);
 const { env, nowIso, parseDate, kvGet, kvSet, form } = require(`${__hooks}/lib/shared.js`);
 
 // ------------------------------------------------------------ Loyverse POS
@@ -7,7 +8,7 @@ const { env, nowIso, parseDate, kvGet, kvSet, form } = require(`${__hooks}/lib/s
 const loyBase = () => env("LOYVERSE_BASE_URL", "https://api.loyverse.com/v1.0").replace(/\/+$/, "");
 
 function loyHeaders() {
-  const tok = env("LOYVERSE_ACCESS_TOKEN", "");
+  const tok = credential("LOYVERSE_ACCESS_TOKEN", "");
   if (!tok) throw new BadRequestError("LOYVERSE_ACCESS_TOKEN is not set.");
   return { Authorization: "Bearer " + tok, Accept: "application/json" };
 }
@@ -142,7 +143,7 @@ function lease(db, job, acquire) {
 }
 
 function loyverseSync(options={}) {
-  if (!env("LOYVERSE_ACCESS_TOKEN", "")) return { skipped: "loyverse not configured" };
+  if (!credential("LOYVERSE_ACCESS_TOKEN", "")) return { skipped: "loyverse not configured" };
   if (options.allHistory===true && options.account) throw new BadRequestError("Choose account refresh or all history");
   const job = {id:$security.randomString(24),state:"running",started:Date.now(),pages:0,scanned:0,
     account:options.account || "",allHistory:options.allHistory===true,full:options.full===true || options.allHistory===true};

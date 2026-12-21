@@ -1,3 +1,4 @@
+const { credential } = require(`${__hooks}/lib/secret-files.js`);
 // A single encrypted review snapshot. Only provider fields are cached.
 // CRM links, exclusions and permission checks always use live database state.
 const {env}=require(`${__hooks}/lib/shared.js`);
@@ -14,7 +15,7 @@ function cleanup() {
 }
 function customers(fetchAll,refresh) {
   const secret=env("CRM_TOKEN_ENCRYPTION_KEY","");
-  const token=env("LOYVERSE_ACCESS_TOKEN","");
+  const token=credential("LOYVERSE_ACCESS_TOKEN","");
   if (!token || !/^[!-~]{32}$/.test(secret)) return fetchAll();
   const key=$security.sha256("brewcrm:customer-cache:v1:"+secret).slice(0,32);
   const scope=$security.sha256(JSON.stringify([env("LOYVERSE_BASE_URL",""),token]));
