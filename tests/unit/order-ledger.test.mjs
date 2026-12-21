@@ -149,3 +149,34 @@ test('BrewForecast snapshot overrides legacy quote demand with remaining ledger 
   order('cancel',2,'fixture-cancel-67890');
   invoke('/api/crm/v1/wholesale',{});assert.deepEqual(JSON.parse(rt.httpCalls.at(-1).body).events,[]);
 });
+
+test('dated snapshot requires authoritative dates and fails closed on invalid or stale responses',()=>{
+  let reply;
+  const secret='z'.repeat(36),rt=createRuntime({env:{WHOLESALE_ORDERS:'1',BREWFORECAST_WHOLESALE:'1',BREWFORECAST_URL:'https://forecast.local',BREWFORECAST_WHOLESALE_TOKEN:secret},routes:[{match:/projection$/,reply:()=>({json:reply})}]});
+  for(const n of ['products','product_events','wholesale_ledger'])rt.app.defineCollection(n);
+  const admin=authUser(rt.app,{role:'administrator'});
+  const p=new Record(rt.app.findCollectionByNameOrId('products'),{variant_key:'v',origin_kind:'brewed'});rt.app.save(p);
+  const q=new Record(rt.app.findCollectionByNameOrId('product_events'),{kind:'quote',quantity:2,unit_minor:100,pack:'can',currency:'CRC',product:p.id});rt.app.save(q);
+  const routes=rt.loadHooks().routes;
+  const call=(path,body)=>routes.find(r=>r.path===path).handler(requestEvent({auth:admin,body})).body;
+  const order=body=>call('/api/crm/v1/orders',{quote:q.id,...body});
+  const preview=body=>call('/api/crm/v1/wholesale',{version:2,...body});
+  assert.throws(()=>preview({version:3}),/Invalid projection version/);
+  assert.throws(()=>preview({id:q.id}),/Invalid projection version/);
+  assert.throws(()=>preview({probes:[]}),/Invalid projection version/);
+  order({kind:'commit',quantity:2,key:'undated-commit-00001'});
+  assert.equal(preview().status,'delivery-date-required');
+  assert.equal(rt.httpCalls.length,0);
+  order({kind:'delivery_date',key:'dated-event-0000001',delivery_date:'2027-01-02'});
+  const base={version:2,generated_at:new Date().toISOString(),reservation_mode:'caller_snapshot_only',fresh:true,
+    stocks:[{available_to_promise_ml:100}],demand:[{event_id:q.id,committed_ml:20}],schedule:[]};
+  reply=base;
+  assert.equal(preview().status,'ok');
+  assert.ok(rt.httpCalls.at(-1).url.endsWith('/api/v2/wholesale/projection'));
+  assert.equal(JSON.parse(rt.httpCalls.at(-1).body).events[0].delivery_date,'2027-01-02');
+  for(const update of [{reservation_mode:'unknown'},{fresh:1},{demand:[]},{demand:[{event_id:'wrong',committed_ml:0}]},{demand:[{event_id:q.id,committed_ml:-1}]},{demand:[{event_id:q.id,committed_ml:0.5}]},{stocks:[{available_to_promise_ml:-1}]},{stocks:[{available_to_promise_ml:1.5}]},{fresh:false}]) {
+    reply={...base,...update};assert.equal(preview().status,'invalid');
+  }
+  reply={...base,fresh:false,stocks:[{available_to_promise_ml:null}]};
+  assert.equal(preview().status,'stale-pos');
+});

@@ -18,6 +18,21 @@ test('real BrewForecast reports physical stock separately from remaining orders'
   }
   await order({kind:'commit',quantity:3,key:'contract-commit-001'});
   await verify(3);
+  expect((await post('v1/wholesale',{version:2})).status).toBe('delivery-date-required');
+  await order({kind:'delivery_date',delivery_date:'2027-01-15',key:'contract-date-00001'});
+  async function verifyDated(remaining) {
+    const {status,data}=await post('v1/wholesale',{version:2});
+    expect(status).toBe('stale-pos');
+    expect(data.version).toBe(2);
+    expect(data.reservation_mode).toBe('caller_snapshot_only');
+    expect(data.stocks.find(s=>s.stock_type==='draft')).toMatchObject({
+      physical_ml:78240,committed_ml:remaining*19560,available_to_promise_ml:null
+    });
+    expect(data.demand.map(d=>[d.event_id,d.delivery_date,d.committed_ml])).toEqual(
+      remaining?[[quote.id,'2027-01-15',remaining*19560]]:[]
+    );
+  }
+  await verifyDated(3);
   const mapping=await post('variant-history',{variant:'fixture-keg',pack:'sixtel',product:product.id,effective:'2020-01-01'});
   const preview=await post('v1/wholesale',{probes:[mapping.id]});
   expect(preview.data.demand.find(d=>d.event_id==='sample-0')).toMatchObject({state:'potential',committed_ml:0,beer_id:1});
@@ -27,6 +42,8 @@ test('real BrewForecast reports physical stock separately from remaining orders'
   const results=await Promise.all([order(delivery),order(delivery)]);
   expect(results.map(r=>r.status).sort()).toEqual(['duplicate','ok']);
   await verify(2);
+  await verifyDated(2);
   await order({kind:'cancel',key:'contract-cancel-001',quantity:2});
   await verify(0);
+  await verifyDated(0);
 });
