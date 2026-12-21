@@ -1,3 +1,4 @@
+const { credential } = require(`${__hooks}/lib/secret-files.js`);
 const { env, nowIso, writeJsonLine, log, monthKey, parseDate, appUrl, kvGet, kvSet, kvDel, usage, limits } = require(`${__hooks}/lib/shared.js`);
 const { PASSWORD_MIN, PASSWORD_LONG, passwordProblems, assertPassword, requireActive, requireAdministrator, applyEnvSettings, mailConfigured } = require(`${__hooks}/lib/auth.js`);
 const { areaFromAddress, placesSearch, placeDetails, typeFromPlace, convertLead } = require(`${__hooks}/lib/places.js`);
@@ -62,14 +63,14 @@ function status() {
   const l = limits();
   return {
     google: {
-      configured: !!env("GOOGLE_CLIENT_ID", ""),
+      configured: !!credential("GOOGLE_CLIENT_ID", ""),
       connected: !!g,
       credential_error: credentialError,
       email: g ? g.email : "",
       last_sync: kvGet("gmail:last_sync", 0),
     },
     places: {
-      configured: !!env("GOOGLE_PLACES_API_KEY", ""),
+      configured: !!credential("GOOGLE_PLACES_API_KEY", ""),
       month: monthKey(),
       search_used: usage("places_search"),
       search_limit: l.places_search,
@@ -80,7 +81,7 @@ function status() {
       job: kvGet("loyverse:job", null),
       pendingGlobal: !!kvGet("loyverse:replay:global", ""),
       name: "Loyverse",
-      configured: !!env("LOYVERSE_ACCESS_TOKEN", ""),
+      configured: !!credential("LOYVERSE_ACCESS_TOKEN", ""),
       last_sync: kvGet("loyverse:last_sync", 0),
     },
     mail: { configured: mailConfigured(), sender: (() => { try { return $app.settings().meta.senderAddress; } catch (_) { return ""; } })() },

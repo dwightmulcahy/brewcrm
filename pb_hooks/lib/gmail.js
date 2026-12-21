@@ -1,3 +1,4 @@
+const { credential } = require(`${__hooks}/lib/secret-files.js`);
 const { env, gmailBase, tokenUrl, appUrl, credentialKey, kvGet, kvSet, http, form } = require(`${__hooks}/lib/shared.js`);
 const { requireAdministrator, requireActive } = require(`${__hooks}/lib/auth.js`);
 
@@ -5,7 +6,7 @@ const { requireAdministrator, requireActive } = require(`${__hooks}/lib/auth.js`
 const googleRedirect = () => appUrl() + "/api/crm/google/callback";
 
 function googleAuthUrl(userId, collection = "users", personal = false) {
-  const clientId = env("GOOGLE_CLIENT_ID", "");
+  const clientId = credential("GOOGLE_CLIENT_ID", "");
   if (!clientId) throw new BadRequestError("GOOGLE_CLIENT_ID is not set.");
   credentialKey(); // fail before starting OAuth if encrypted storage is unavailable
   const state = (personal ? "me." + userId + "." : "") + $security.randomString(40);
@@ -62,8 +63,8 @@ function googleCallback(code, state) {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: form({
       code,
-      client_id: env("GOOGLE_CLIENT_ID", ""),
-      client_secret: env("GOOGLE_CLIENT_SECRET", ""),
+      client_id: credential("GOOGLE_CLIENT_ID", ""),
+      client_secret: credential("GOOGLE_CLIENT_SECRET", ""),
       redirect_uri: googleRedirect(),
       grant_type: "authorization_code",
     }),
@@ -92,8 +93,8 @@ function googleAccessToken(suffix) {
     url: tokenUrl(),
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: form({
-      client_id: env("GOOGLE_CLIENT_ID", ""),
-      client_secret: env("GOOGLE_CLIENT_SECRET", ""),
+      client_id: credential("GOOGLE_CLIENT_ID", ""),
+      client_secret: credential("GOOGLE_CLIENT_SECRET", ""),
       refresh_token: t.refresh_token,
       grant_type: "refresh_token",
     }),

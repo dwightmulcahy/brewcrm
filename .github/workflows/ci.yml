@@ -158,6 +158,8 @@ jobs:
         run: echo "PB_BIN=$(scripts/fetch-pocketbase.sh)" >> "$GITHUB_ENV"
       - name: Real PocketBase administrative security policy
         run: node --test tests/integration/admin-security.test.mjs
+      - name: Real administrator secret files and private CA trust
+        run: node --test tests/integration/secret-files.test.mjs
       - name: Isolated real PocketBase backup and restore drill
         run: npm run test:backup
       - name: Full-app tests against PocketBase + fake integrations (app.js coverage gate 90%)
@@ -307,12 +309,17 @@ jobs:
         run: |
           test "$(uname -m)" = aarch64
           test "$(docker image inspect --format '{{.Architecture}}' app:arm64-ci)" = arm64
+          fixture=$(mktemp -d)
+          trap 'docker rm -fv arm-smoke >/dev/null 2>&1 || true; rm -rf "$fixture"' EXIT
+          printf '%s\r\n' "$SMOKE_ADMIN_PASSWORD" > "$fixture/admin-password"
+          # Disposable CI fixture. The file bind mount must be readable by image UID 1000.
+          chmod 0444 "$fixture/admin-password"
           docker run -d --name arm-smoke -p 127.0.0.1:8080:8080 \
             --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
             --pids-limit 200 --memory 256m \
-            -e PB_ADMIN_EMAIL="$SMOKE_ADMIN_EMAIL" -e PB_ADMIN_PASSWORD="$SMOKE_ADMIN_PASSWORD" \
+            --mount "type=bind,src=$fixture/admin-password,dst=/run/secrets/admin-password,readonly" \
+            -e PB_ADMIN_EMAIL="$SMOKE_ADMIN_EMAIL" -e PB_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
             app:arm64-ci
-          trap 'docker rm -fv arm-smoke' EXIT
           check_health() {
             for attempt in {1..30}; do
               if curl --max-time 2 -fsS http://127.0.0.1:8080/health; then
@@ -323,6 +330,20 @@ jobs:
               sleep 1
             done
             docker exec arm-smoke /app/launcher health
+            python3 - <<'PYAUTH'
+          import json, os, urllib.request
+          for collection in ("_superusers", "users"):
+              body = json.dumps({
+                  "identity": os.environ["SMOKE_ADMIN_EMAIL"].lower(),
+                  "password": os.environ["SMOKE_ADMIN_PASSWORD"],
+              }).encode()
+              request = urllib.request.Request(
+                  f"http://127.0.0.1:8080/api/collections/{collection}/auth-with-password",
+                  data=body, headers={"Content-Type": "application/json"},
+              )
+              with urllib.request.urlopen(request, timeout=5) as response:
+                  assert response.status == 200 and json.load(response).get("token")
+          PYAUTH
           }
           check_health
           docker restart arm-smoke

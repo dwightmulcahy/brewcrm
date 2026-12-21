@@ -7,21 +7,23 @@
 //    PocketBase superuser for /_/. The CRM password is only (re)applied when the .env value
 //    changes, so the user can change it in BrewCRM without a restart undoing that.
 onBootstrap((e) => {
-  e.next(); // DB + collections are ready after this
+  e.next(); // DB and system collections are ready after this.
+  require(`${__hooks}/lib/secret-files.js`).provisionFileSuperuser($app);
   const crm = require(`${__hooks}/lib/crm.js`);
   crm.markStarted();
   try { crm.applyEnvSettings($app); } catch (err) { crm.log("ERROR", "could not apply settings from .env", err); }
   // Explicit security configuration must fail startup rather than run unrestricted.
   require(`${__hooks}/lib/admin-security.js`).configureAdminSecurity($app);
 
-  const separateEmail = $os.getenv("CRM_ADMIN_EMAIL") || "";
-  const separatePassword = $os.getenv("CRM_ADMIN_PASSWORD") || "";
+  const { credential } = require(`${__hooks}/lib/secret-files.js`);
+  const separateEmail = credential("CRM_ADMIN_EMAIL");
+  const separatePassword = credential("CRM_ADMIN_PASSWORD");
   if (!!separateEmail !== !!separatePassword) {
     crm.log("ERROR", "Set both CRM_ADMIN_EMAIL and CRM_ADMIN_PASSWORD; refusing mixed credentials.");
     return;
   }
-  const email = ($os.getenv("CRM_ADMIN_EMAIL") || $os.getenv("PB_ADMIN_EMAIL") || "").replace(/\r/g, "").trim().toLowerCase();
-  const password = ($os.getenv("CRM_ADMIN_PASSWORD") || $os.getenv("PB_ADMIN_PASSWORD") || "").replace(/\r/g, "");
+  const email = (separateEmail || credential("PB_ADMIN_EMAIL")).replace(/\r/g, "").trim().toLowerCase();
+  const password = (separatePassword || credential("PB_ADMIN_PASSWORD")).replace(/\r/g, "");
   if (!email || !password) return;
   let users;
   try { users = $app.findCollectionByNameOrId("users"); } catch (_) { return; } // first-ever migrate run

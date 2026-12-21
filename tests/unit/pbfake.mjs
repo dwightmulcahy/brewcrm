@@ -241,6 +241,7 @@ export function createApp() {
 // Schema mirrors pb_migrations (only what the hooks touch)
 export function defineSchema(app) {
   app.defineCollection('users', { auth: true });
+  app.defineCollection('_superusers', { auth: true });
   app.defineCollection('accounts');
   app.defineCollection('contacts');
   app.defineCollection('deals');
@@ -252,7 +253,7 @@ export function defineSchema(app) {
 
 // ---------------------------------------------------------------- runtime
 export function createRuntime({ env = {}, routes = [], stdoutIsFile = false, files = {} } = {}) {
-  if (!Object.prototype.hasOwnProperty.call(env, "CRM_TOKEN_ENCRYPTION_KEY")) env.CRM_TOKEN_ENCRYPTION_KEY = "0123456789abcdef0123456789abcdef";
+  if (!Object.prototype.hasOwnProperty.call(env, "CRM_TOKEN_ENCRYPTION_KEY") && !env.CRM_TOKEN_ENCRYPTION_KEY_FILE) env.CRM_TOKEN_ENCRYPTION_KEY = "0123456789abcdef0123456789abcdef";
   const app = defineSchema(createApp());
   const stdout = [];
   const consoleLines = [];
@@ -282,7 +283,11 @@ export function createRuntime({ env = {}, routes = [], stdoutIsFile = false, fil
     $os: {
       getenv: (k) => (env[k] === undefined ? '' : String(env[k])),
       stat: (p) => {
-        if (p !== '/dev/stdout') throw new Error('stat ' + p);
+        if (p !== '/dev/stdout') {
+          const val = files[p];
+          if (val === undefined) throw new Error('stat ' + p);
+          return { mode: () => ({ isRegular: () => typeof val === 'string' }), size: () => Buffer.byteLength(val) };
+        }
         if (stdoutIsFile === 'throw') throw new Error('no stat');
         return { mode: () => ({ isRegular: () => stdoutIsFile === true }) };
       },

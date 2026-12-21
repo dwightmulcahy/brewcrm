@@ -1,3 +1,4 @@
+const { credential } = require(`${__hooks}/lib/secret-files.js`);
 
 const env = (k, d) => {
   const v = $os.getenv(k);
@@ -43,7 +44,7 @@ const appUrl = () => env("APP_URL", "http://localhost:8080").replace(/\/+$/, "")
 const TOKEN_KEY = "google:tokens";
 const ENCRYPTED_PREFIX = "enc:v1:";
 function credentialKey(name = "CRM_TOKEN_ENCRYPTION_KEY") {
-  const key = $os.getenv(name) || "";
+  const key = credential(name);
   // ASCII ensures the JS character count is also the AES byte count.
   if (!/^[\x21-\x7e]{32}$/.test(key)) {
     throw new BadRequestError(name + " must contain 32 printable ASCII characters.");
@@ -63,7 +64,7 @@ function readCredentials(record, raw) {
       plain = toString($security.decrypt(cipher, key));
     } catch (_) {
       // Explicit, temporary previous key enables controlled rotation.
-      const previous = $os.getenv("CRM_TOKEN_PREVIOUS_KEY") || "";
+      const previous = credential("CRM_TOKEN_PREVIOUS_KEY");
       if (!previous) throw new BadRequestError("Stored Gmail credentials could not be decrypted.");
       try {
         plain = toString($security.decrypt(cipher, credentialKey("CRM_TOKEN_PREVIOUS_KEY")));
