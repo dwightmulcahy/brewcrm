@@ -16,9 +16,24 @@ def _hook_env_vars():
 
 
 def test_every_runtime_env_var_is_documented():
-    documented = set(re.findall(r"^([A-Z0-9_]+)=", (ROOT / ".env.example").read_text(), re.M))
-    missing = _hook_env_vars() - TEST_ONLY_ENV - documented
+    example = (ROOT / ".env.example").read_text()
+    documented = set(re.findall(r"^([A-Z0-9_]+)=", example, re.M))
+    # File-based settings must be documented without enabling them alongside
+    # the template's direct settings.
+    file_settings = set(re.findall(r"^# ([A-Z0-9_]+_FILE)=", example, re.M))
+    missing = _hook_env_vars() - TEST_ONLY_ENV - documented - file_settings
     assert not missing, f"document in .env.example: {sorted(missing)}"
+
+
+def test_secret_file_settings_are_opt_in_and_documented():
+    launcher = (ROOT / "scripts/launcher/secrets.go").read_text()
+    names = launcher.split("var secretNames", 1)[1].split("}", 1)[0]
+    expected = {key + "_FILE" for key in re.findall(r'"([A-Z0-9_]+)"', names)}
+    example = (ROOT / ".env.example").read_text()
+    documented = set(re.findall(r"^# ([A-Z0-9_]+_FILE)=", example, re.M))
+    enabled = set(re.findall(r"^([A-Z0-9_]+_FILE)=", example, re.M))
+    assert expected and documented == expected
+    assert not enabled
 
 
 def test_entrypoint_env_vars_are_documented():

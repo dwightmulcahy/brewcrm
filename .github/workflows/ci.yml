@@ -334,7 +334,7 @@ jobs:
           import json, os, urllib.request
           for collection in ("_superusers", "users"):
               body = json.dumps({
-                  "identity": os.environ["SMOKE_ADMIN_EMAIL"],
+                  "identity": os.environ["SMOKE_ADMIN_EMAIL"].lower(),
                   "password": os.environ["SMOKE_ADMIN_PASSWORD"],
               }).encode()
               request = urllib.request.Request(
