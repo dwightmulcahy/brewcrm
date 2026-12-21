@@ -17,7 +17,7 @@
     "coverage:e2e": "c8 report --temp-directory coverage/e2e-tmp --include pb_public/app.js --include pb_public/cold.js --reporter text --reporter lcov --report-dir coverage/e2e --check-coverage --lines 90 --functions 90 --branches 85"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "c8": "^12.0.0"
   },
   "description": "Lightweight self-hosted sales CRM for small craft breweries",
