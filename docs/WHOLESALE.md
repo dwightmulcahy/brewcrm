@@ -67,3 +67,15 @@ Administrators can check delivery stock on demand from Sales. Pool shortages aff
 Sales administrators can compare likely reorders with stock under Potential reorders. The service sends one anonymous potential unit per distinct current house variant (up to 100) alongside real commitments. The sample IDs contain no customer data. BrewForecast maps the variants to beer IDs. Samples have zero committed volume and never change the ledger. BrewCRM groups recent typical quantities into physical pools before comparing them with unreserved stock. The scenario excludes dormant forecasts beyond two typical intervals and current delivery commitments. It covers recurring mapped draft, sixtel and can formats only. Treat alternative pools as discussion prompts and verify packaging. Refresh before promising stock. No production batch is counted as ready.
 
 Fresh administrator checks retain the latest timestamp, availability flag and transition timestamp per physical pool. No customer or receipt data is stored in these observations. A positive balance after a verified zero within 30 days marks availability restored for seven days. The dashboard links eligible customers when recurring demand fits. This can reflect released reservations as well as production. Missing counts and stale responses cannot establish a transition. A scheduled date is advisory only.
+
+### Version 2 dated projection (API)
+
+An administrator can request `{"version":2}` from the existing CRM wholesale
+endpoint. The CRM sends the remaining ledger commitments with explicitly
+recorded delivery dates to BrewForecast /api/v2/wholesale/projection. If any
+active commitment lacks a date, it returns delivery-date-required without
+contacting BrewForecast. Version 2 is read-only: quote state mutation and
+undated availability probes remain on the legacy v1 route. The raw v2 report
+includes freshness and available-to-promise qualification. No durable
+reservation or confirmed delivery is created. Default dashboard behavior and
+the v1 integration remain unchanged.
